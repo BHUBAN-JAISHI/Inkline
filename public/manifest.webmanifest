@@ -1,0 +1,17 @@
+{
+  "name": "Inkline — Global Manga, Novel & Idea Hub",
+  "short_name": "Inkline",
+  "description": "Read and publish manga, novels, and story ideas worldwide. 100% of monthly ad earnings go to top-rated and most-popular creators.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3F3F3",
+  "theme_color": "#0A0A0A",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

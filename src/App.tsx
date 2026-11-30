@@ -1,0 +1,894 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  BookOpen,
+  Crown,
+  Download,
+  Feather,
+  Flame,
+  LogIn,
+  RotateCcw,
+  Search,
+  Settings,
+  Star,
+  Trophy,
+  User,
+} from 'lucide-react';
+import {
+  AdGateRequest,
+  AppTab,
+  Chapter,
+  Genre,
+  InklineState,
+  SortOption,
+  UserRole,
+  Work,
+  WorkFormat,
+} from './types';
+import { GENRES } from './data/seedWorks';
+import {
+  chapterKey,
+  DEFAULT_AD_VALUE_INR,
+  formatInr,
+  formatNumber,
+  getAverageRating,
+  getInitialState,
+  getWeightedRating,
+  resetState,
+  saveState,
+} from './utils/storage';
+import { RoleGateway } from './components/RoleGateway';
+import { AdGateModal } from './components/AdGateModal';
+import { SubscriptionModal } from './components/SubscriptionModal';
+import { ReaderModal } from './components/ReaderModal';
+import { WriterStudio } from './components/WriterStudio';
+import { LeaderboardView } from './components/LeaderboardView';
+import { DownloadsView } from './components/DownloadsView';
+import { AuthModal } from './components/AuthModal';
+import { SettingsModal } from './components/SettingsModal';
+import { AuthUserSummary, subscribeToAuth } from './lib/firebase';
+
+export function App() {
+  const [state, setState] = useState<InklineState>(() => getInitialState());
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    state.role === 'writer' ? 'studio' : 'explore'
+  );
+
+  // Explore filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [formatFilter, setFormatFilter] = useState<WorkFormat | 'all'>('all');
+  const [genreFilter, setGenreFilter] = useState<Genre | 'all'>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('popularity');
+
+  // Active modals
+  const [readerTarget, setReaderTarget] = useState<{ workId: string; chapterId?: string } | null>(
+    null
+  );
+  const [adGateRequest, setAdGateRequest] = useState<AdGateRequest | null>(null);
+  const [showPlusModal, setShowPlusModal] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+
+  // Firebase Auth & optional Demo Auth fallback
+  const [firebaseUser, setFirebaseUser] = useState<AuthUserSummary | null>(null);
+  const [demoUser, setDemoUser] = useState<AuthUserSummary | null>(null);
+  const currentUser = firebaseUser ?? demoUser;
+  const activeUsername = currentUser
+    ? state.usernamesByUid[currentUser.uid] ?? null
+    : state.profileUsername;
+
+  useEffect(() => {
+    return subscribeToAuth((user) => {
+      setFirebaseUser(user);
+      if (user) {
+        setState((prev) => ({
+          ...prev,
+          writerName:
+            user.displayName && prev.writerName === 'Nova Ink'
+              ? user.displayName
+              : prev.writerName,
+          profileUsername: prev.usernamesByUid[user.uid] ?? null,
+        }));
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (currentUser && !state.usernamesByUid[currentUser.uid]) {
+      setShowAuthModal(true);
+    }
+  }, [currentUser, state.usernamesByUid]);
+
+  useEffect(() => {
+    saveState(state);
+  }, [state]);
+
+  useEffect(() => {
+    if (state.theme === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  }, [state.theme]);
+
+  const filteredWorks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = state.works.filter((w) => {
+      if (formatFilter !== 'all' && w.format !== formatFilter) return false;
+      if (genreFilter !== 'all' && w.genre !== genreFilter) return false;
+      if (!q) return true;
+      return (
+        w.title.toLowerCase().includes(q) ||
+        w.author.toLowerCase().includes(q) ||
+        w.synopsis.toLowerCase().includes(q) ||
+        w.genre.toLowerCase().includes(q)
+      );
+    });
+
+    return list.sort((a, b) => {
+      if (sortBy === 'popularity') return b.views - a.views;
+      if (sortBy === 'rating') return getWeightedRating(b) - getWeightedRating(a);
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [state.works, searchQuery, formatFilter, genreFilter, sortBy]);
+
+  const activeReaderWork = useMemo(
+    () => (readerTarget ? state.works.find((w) => w.id === readerTarget.workId) ?? null : null),
+    [readerTarget, state.works]
+  );
+
+  const handleSelectRole = (role: UserRole) => {
+    setState((prev) => ({ ...prev, role }));
+    setActiveTab(role === 'writer' ? 'studio' : 'explore');
+  };
+
+  const applyUnlock = (workId: string, chapterId: string, action: 'view' | 'download', viaAd: boolean) => {
+    const key = chapterKey(workId, chapterId);
+    setState((prev) => {
+      const alreadyCounted =
+        action === 'view' ? prev.unlocks.viewedChapters[key] : prev.unlocks.downloadedChapters[key];
+      const targetWork = prev.works.find((w) => w.id === workId);
+      const targetChapter = targetWork?.chapters.find((c) => c.id === chapterId);
+
+      const nextHistory =
+        action === 'download' && !alreadyCounted && targetWork && targetChapter
+          ? [
+              {
+                id: `dl-${Date.now()}`,
+                title: `Offline Download: ${targetWork.title}`,
+                detail: targetChapter.title,
+                amountLabel: viaAd ? '1 Ad' : 'Plus',
+                status: 'Ad-Unlocked' as const,
+                createdAt: new Date().toISOString(),
+              },
+              ...prev.purchaseHistory,
+            ]
+          : prev.purchaseHistory;
+
+      return {
+        ...prev,
+        adPoolInr: viaAd ? prev.adPoolInr + DEFAULT_AD_VALUE_INR : prev.adPoolInr,
+        adsWatchedCount: viaAd ? prev.adsWatchedCount + 1 : prev.adsWatchedCount,
+        purchaseHistory: nextHistory,
+        unlocks: {
+          viewedChapters:
+            action === 'view'
+              ? { ...prev.unlocks.viewedChapters, [key]: true }
+              : prev.unlocks.viewedChapters,
+          downloadedChapters:
+            action === 'download'
+              ? { ...prev.unlocks.downloadedChapters, [key]: true }
+              : prev.unlocks.downloadedChapters,
+        },
+        works: prev.works.map((w) => {
+          if (w.id !== workId || alreadyCounted) return w;
+          return {
+            ...w,
+            views: action === 'view' ? w.views + 1 : w.views,
+            downloads: action === 'download' ? w.downloads + 1 : w.downloads,
+          };
+        }),
+      };
+    });
+  };
+
+  const handleRequestChapterAccess = (
+    work: Work,
+    chapter: Chapter,
+    action: 'view' | 'download'
+  ) => {
+    const key = chapterKey(work.id, chapter.id);
+    const isAlreadyUnlocked =
+      state.isPlusSubscriber ||
+      (action === 'view'
+        ? Boolean(state.unlocks.viewedChapters[key])
+        : Boolean(state.unlocks.downloadedChapters[key]));
+
+    if (isAlreadyUnlocked) {
+      if (action === 'download') {
+        applyUnlock(work.id, chapter.id, 'download', false);
+      } else {
+        applyUnlock(work.id, chapter.id, 'view', false);
+        setReaderTarget({ workId: work.id, chapterId: chapter.id });
+      }
+      return;
+    }
+
+    setAdGateRequest({
+      workId: work.id,
+      chapterId: chapter.id,
+      action,
+      workTitle: work.title,
+      chapterTitle: chapter.title,
+    });
+  };
+
+  const handleOpenWork = (work: Work, specificChapter?: Chapter) => {
+    const targetChapter = specificChapter ?? work.chapters[0];
+    setReaderTarget({ workId: work.id, chapterId: targetChapter?.id });
+  };
+
+  const handleCompleteAd = () => {
+    if (!adGateRequest) return;
+    const { workId, chapterId, action } = adGateRequest;
+    applyUnlock(workId, chapterId, action, true);
+    setAdGateRequest(null);
+
+    if (action === 'view') {
+      setReaderTarget({ workId, chapterId });
+    }
+  };
+
+  const handleRateWork = (workId: string, stars: number) => {
+    setState((prev) => {
+      const previousRating = prev.userRatings[workId];
+      return {
+        ...prev,
+        userRatings: { ...prev.userRatings, [workId]: stars },
+        works: prev.works.map((w) => {
+          if (w.id !== workId) return w;
+          if (previousRating) {
+            return {
+              ...w,
+              ratingSum: w.ratingSum - previousRating + stars,
+            };
+          }
+          return {
+            ...w,
+            ratingSum: w.ratingSum + stars,
+            ratingCount: w.ratingCount + 1,
+          };
+        }),
+      };
+    });
+  };
+
+  const handleActivatePlus = () => {
+    const nextMonth = new Date();
+    nextMonth.setDate(nextMonth.getDate() + 30);
+    setState((prev) => ({
+      ...prev,
+      isPlusSubscriber: true,
+      plusExpiresAt: nextMonth.toISOString(),
+      purchaseHistory: [
+        {
+          id: `sub-${Date.now()}`,
+          title: 'Inkline Plus — 1 Month',
+          detail: 'Unlimited ad-free views & downloads',
+          amountLabel: '₹29',
+          status: 'Completed',
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.purchaseHistory,
+      ],
+    }));
+    setShowPlusModal(false);
+    if (adGateRequest) {
+      const { workId, chapterId, action } = adGateRequest;
+      applyUnlock(workId, chapterId, action, false);
+      setAdGateRequest(null);
+      if (action === 'view') {
+        setReaderTarget({ workId, chapterId });
+      }
+    }
+  };
+
+  const handleCancelPlus = () => {
+    setState((prev) => ({
+      ...prev,
+      isPlusSubscriber: false,
+      plusExpiresAt: null,
+      purchaseHistory: [
+        {
+          id: `cancel-${Date.now()}`,
+          title: 'Inkline Plus — Cancelled',
+          detail: 'Subscription ended; reverted to Free plan',
+          amountLabel: '₹0',
+          status: 'Cancelled',
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.purchaseHistory,
+      ],
+    }));
+  };
+
+  const handleAddComment = (workId: string, text: string) => {
+    const authorLabel = activeUsername
+      ? `@${activeUsername}`
+      : currentUser?.displayName || state.writerName || 'Reader';
+
+    setState((prev) => ({
+      ...prev,
+      commentsByWork: {
+        ...prev.commentsByWork,
+        [workId]: [
+          {
+            id: `cm-${Date.now()}`,
+            authorLabel,
+            text,
+            createdAt: new Date().toISOString(),
+          },
+          ...(prev.commentsByWork[workId] ?? []),
+        ],
+      },
+    }));
+  };
+
+  const handleDeleteWork = (workId: string) => {
+    setState((prev) => {
+      const prefix = `${workId}:`;
+      const viewedChapters = Object.fromEntries(
+        Object.entries(prev.unlocks.viewedChapters).filter(([k]) => !k.startsWith(prefix))
+      );
+      const downloadedChapters = Object.fromEntries(
+        Object.entries(prev.unlocks.downloadedChapters).filter(([k]) => !k.startsWith(prefix))
+      );
+      const { [workId]: _, ...remainingRatings } = prev.userRatings;
+
+      return {
+        ...prev,
+        works: prev.works.filter((w) => w.id !== workId),
+        userRatings: remainingRatings,
+        unlocks: { viewedChapters, downloadedChapters },
+      };
+    });
+    if (readerTarget?.workId === workId) {
+      setReaderTarget(null);
+    }
+  };
+
+  const handleDeleteChapter = (workId: string, chapterId: string) => {
+    setState((prev) => {
+      const key = chapterKey(workId, chapterId);
+      const { [key]: _v, ...viewedChapters } = prev.unlocks.viewedChapters;
+      const { [key]: _d, ...downloadedChapters } = prev.unlocks.downloadedChapters;
+
+      return {
+        ...prev,
+        unlocks: { viewedChapters, downloadedChapters },
+        works: prev.works.map((w) => {
+          if (w.id !== workId || w.chapters.length <= 1) return w;
+          return {
+            ...w,
+            chapters: w.chapters.filter((c) => c.id !== chapterId),
+          };
+        }),
+      };
+    });
+    if (readerTarget?.workId === workId && readerTarget.chapterId === chapterId) {
+      setReaderTarget(null);
+    }
+  };
+
+  const handleLockUsername = (uid: string, username: string) => {
+    setState((prev) => {
+      if (prev.usernamesByUid[uid]) return prev;
+      return {
+        ...prev,
+        profileUsername: username,
+        usernamesByUid: { ...prev.usernamesByUid, [uid]: username },
+      };
+    });
+  };
+
+  const handleDemoSignIn = (user: AuthUserSummary) => {
+    setDemoUser(user);
+    setState((prev) => ({
+      ...prev,
+      writerName: prev.writerName === 'Nova Ink' ? user.displayName : prev.writerName,
+      profileUsername: prev.usernamesByUid[user.uid] ?? null,
+    }));
+  };
+
+  const openAuth = (mode: 'signin' | 'signup' = 'signin') => {
+    setAuthModalMode(mode);
+    setShowAuthModal(true);
+  };
+
+  if (!state.role) {
+    return (
+      <>
+        <RoleGateway
+          adPoolInr={state.adPoolInr}
+          currentUser={currentUser}
+          onOpenAuth={() => openAuth('signin')}
+          onSelectRole={handleSelectRole}
+        />
+        {showAuthModal && (
+          <AuthModal
+            currentUser={currentUser}
+            lockedUsername={activeUsername}
+            usernamesByUid={state.usernamesByUid}
+            initialMode={authModalMode}
+            onLockUsername={handleLockUsername}
+            onDemoSignIn={handleDemoSignIn}
+            onDemoSignOut={() => setDemoUser(null)}
+            onClose={() => setShowAuthModal(false)}
+          />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <div className="app-shell">
+      {/* Top Navigation */}
+      <header className="top-nav">
+        <div className="container top-nav-inner">
+          <button
+            type="button"
+            className="brand"
+            onClick={() => setActiveTab('explore')}
+            title="Inkline Home"
+          >
+            <div className="brand-mark">
+              <Feather size={18} />
+            </div>
+            <div>
+              <span className="brand-title">Inkline</span>
+              <span className="brand-sub">Global Manga, Novels &amp; Ideas</span>
+            </div>
+          </button>
+
+          <nav className="nav-tabs" aria-label="Main sections">
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === 'explore' ? 'active' : ''}`}
+              onClick={() => setActiveTab('explore')}
+            >
+              <BookOpen size={15} /> Explore
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === 'downloads' ? 'active' : ''}`}
+              onClick={() => setActiveTab('downloads')}
+            >
+              <Download size={15} /> Downloads
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === 'leaderboard' ? 'active' : ''}`}
+              onClick={() => setActiveTab('leaderboard')}
+            >
+              <Trophy size={15} /> Prizes
+            </button>
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === 'studio' ? 'active' : ''}`}
+              onClick={() => setActiveTab('studio')}
+            >
+              <Feather size={15} /> Writer Studio
+            </button>
+          </nav>
+
+          <div className="nav-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => openAuth('signin')}
+              title={currentUser ? `Signed in via ${currentUser.providerLabel}` : 'Sign in'}
+            >
+              {currentUser ? (
+                <>
+                  <User size={15} />
+                  <span>{activeUsername ? `@${activeUsername}` : currentUser.displayName}</span>
+                </>
+              ) : (
+                <>
+                  <LogIn size={15} />
+                  <span>Sign In</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`btn ${state.isPlusSubscriber ? 'btn-emerald' : 'btn-gold'}`}
+              onClick={() => setShowPlusModal(true)}
+            >
+              <Crown size={15} />
+              {state.isPlusSubscriber ? 'Plus Active' : '₹29/mo Plus'}
+            </button>
+
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setShowSettingsModal(true)}
+              title="Open Settings"
+              aria-label="Open Settings"
+            >
+              <Settings size={15} />
+              <span>Settings</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="container" style={{ paddingTop: 24, paddingBottom: 48, flex: 1 }}>
+        {activeTab === 'explore' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+            {/* Live Monthly Pool Callout */}
+            <div
+              className="card"
+              style={{
+                padding: '16px 20px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 14,
+                flexWrap: 'wrap',
+                background: 'var(--surface)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <Trophy size={24} color="var(--text)" />
+                <div>
+                  <div className="font-display" style={{ fontWeight: 700, fontSize: '1.05rem' }}>
+                    Month-End 100% Ad Prize Pool: {formatInr(state.adPoolInr)}
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                    1 ad = 1 chapter view or 1 download • 100% paid to Top 3 Popular &amp; Top 3 Rated
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setActiveTab('leaderboard')}
+              >
+                View Live Rankings →
+              </button>
+            </div>
+
+            {/* Search + Sort + Format Bar */}
+            <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                <div style={{ position: 'relative', flex: '1 1 260px' }}>
+                  <Search
+                    size={16}
+                    color="var(--text-muted)"
+                    style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }}
+                  />
+                  <input
+                    className="input"
+                    style={{ paddingLeft: 36 }}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search manga, novels, story ideas, or creators..."
+                  />
+                </div>
+
+                <select
+                  className="select"
+                  style={{ width: 'auto', minWidth: 180 }}
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortOption)}
+                  aria-label="Sort series"
+                >
+                  <option value="popularity">Sort: Most Popular</option>
+                  <option value="rating">Sort: Top Rated</option>
+                  <option value="newest">Sort: Newest</option>
+                </select>
+
+                <div className="chip-row">
+                  {(['all', 'manga', 'novel', 'idea'] as const).map((fmt) => (
+                    <button
+                      key={fmt}
+                      type="button"
+                      className={`chip ${formatFilter === fmt ? 'active' : ''}`}
+                      onClick={() => setFormatFilter(fmt)}
+                    >
+                      {fmt === 'all'
+                        ? 'All Formats'
+                        : fmt === 'idea'
+                        ? 'Story Ideas'
+                        : `${fmt.charAt(0).toUpperCase() + fmt.slice(1)}s`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Genre Chips */}
+              <div className="chip-row">
+                <button
+                  type="button"
+                  className={`chip ${genreFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setGenreFilter('all')}
+                >
+                  All Genres
+                </button>
+                {GENRES.map((genre) => (
+                  <button
+                    key={genre}
+                    type="button"
+                    className={`chip ${genreFilter === genre ? 'active' : ''}`}
+                    onClick={() => setGenreFilter(genre)}
+                  >
+                    {genre}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Catalog Grid */}
+            {filteredWorks.length === 0 ? (
+              <div className="card" style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>
+                No series match those filters. Try clearing your search or genre filter.
+              </div>
+            ) : (
+              <div className="works-grid">
+                {filteredWorks.map((work) => {
+                  const avg = getAverageRating(work);
+                  const ch1 = work.chapters[0];
+                  const ch1Unlocked =
+                    state.isPlusSubscriber ||
+                    (ch1 ? Boolean(state.unlocks.viewedChapters[chapterKey(work.id, ch1.id)]) : true);
+
+                  return (
+                    <article key={work.id} className="work-card">
+                      <div className="work-cover" onClick={() => handleOpenWork(work)}>
+                        <img src={work.coverUrl} alt={work.title} />
+                        <div className="work-cover-overlay">
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <span className={`badge badge-${work.format}`}>
+                              {work.format.toUpperCase()}
+                            </span>
+                            <span
+                              className="badge"
+                              style={{ background: 'rgba(10,10,10,0.82)', color: '#FFFFFF' }}
+                            >
+                              {work.genre}
+                            </span>
+                          </div>
+
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.78rem', color: '#FFFFFF' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Flame size={13} color="#FFFFFF" /> {formatNumber(work.views)}
+                            </span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Star size={13} fill="#FFFFFF" color="#FFFFFF" /> {avg.toFixed(1)} ({work.ratingCount})
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="work-body">
+                        <h3 className="work-title">{work.title}</h3>
+                        <div className="work-meta">
+                          <span>
+                            {work.author} • {work.authorCountry}
+                          </span>
+                          <span>{work.chapters.length} ch.</span>
+                        </div>
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: '0.84rem',
+                            color: 'var(--text-muted)',
+                            lineHeight: 1.5,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {work.synopsis}
+                        </p>
+
+                        <div style={{ marginTop: 'auto', paddingTop: 8, display: 'flex', gap: 8 }}>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            style={{ flex: 1 }}
+                            onClick={() => handleOpenWork(work)}
+                          >
+                            <BookOpen size={15} />
+                            {ch1Unlocked ? 'Read & Comments' : 'Preview / Comments'}
+                          </button>
+                          {ch1 && (
+                            <button
+                              type="button"
+                              className="btn"
+                              title="Download Chapter 1"
+                              onClick={() => handleRequestChapterAccess(work, ch1, 'download')}
+                            >
+                              <Download size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'downloads' && (
+          <DownloadsView
+            works={state.works}
+            unlocks={state.unlocks}
+            onOpenWork={(work, chapter) => handleOpenWork(work, chapter)}
+          />
+        )}
+
+        {activeTab === 'leaderboard' && (
+          <LeaderboardView
+            works={state.works}
+            adPoolInr={state.adPoolInr}
+            adsWatchedCount={state.adsWatchedCount}
+            onOpenWork={(work) => handleOpenWork(work)}
+          />
+        )}
+
+        {activeTab === 'studio' && (
+          <WriterStudio
+            writerName={state.writerName}
+            writerCountry={state.writerCountry}
+            works={state.works}
+            onUpdateProfile={(writerName, writerCountry) =>
+              setState((prev) => ({ ...prev, writerName, writerCountry }))
+            }
+            onPublishWork={(newWork) =>
+              setState((prev) => ({ ...prev, works: [newWork, ...prev.works] }))
+            }
+            onAddChapter={(workId, chapter) =>
+              setState((prev) => ({
+                ...prev,
+                works: prev.works.map((w) =>
+                  w.id === workId ? { ...w, chapters: [...w.chapters, chapter] } : w
+                ),
+              }))
+            }
+            onDeleteWork={handleDeleteWork}
+            onDeleteChapter={handleDeleteChapter}
+            onOpenWork={(work, chapter) => handleOpenWork(work, chapter)}
+          />
+        )}
+      </main>
+
+      {/* Footer with Demo Reset */}
+      <footer
+        style={{
+          borderTop: '1px solid var(--border)',
+          padding: '16px 20px',
+          color: 'var(--text-muted)',
+          fontSize: '0.82rem',
+        }}
+      >
+        <div
+          className="container"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}
+        >
+          <span>
+            Inkline Web/PWA MVP • 100% of ad revenue supports monthly Top Popular &amp; Top Rated creators
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ padding: '4px 10px', fontSize: '0.8rem' }}
+            onClick={() => {
+              const fresh = resetState();
+              setState(fresh);
+              setActiveTab('explore');
+            }}
+          >
+            <RotateCcw size={13} /> Reset Demo Data
+          </button>
+        </div>
+      </footer>
+
+      {/* Modals */}
+      {activeReaderWork && (
+        <ReaderModal
+          work={activeReaderWork}
+          initialChapterId={readerTarget?.chapterId}
+          isPlusSubscriber={state.isPlusSubscriber}
+          unlocks={state.unlocks}
+          userRating={state.userRatings[activeReaderWork.id]}
+          comments={state.commentsByWork[activeReaderWork.id] ?? []}
+          canPostComment={
+            state.isPlusSubscriber ||
+            activeReaderWork.chapters.some((ch) =>
+              Boolean(state.unlocks.viewedChapters[chapterKey(activeReaderWork.id, ch.id)])
+            )
+          }
+          commentAuthorLabel={
+            activeUsername
+              ? `@${activeUsername}`
+              : currentUser?.displayName || state.writerName || 'Reader'
+          }
+          onAddComment={handleAddComment}
+          onRequestChapterAccess={handleRequestChapterAccess}
+          onRateWork={handleRateWork}
+          onClose={() => setReaderTarget(null)}
+        />
+      )}
+
+      {adGateRequest && (
+        <AdGateModal
+          request={adGateRequest}
+          onComplete={handleCompleteAd}
+          onOpenPlus={() => setShowPlusModal(true)}
+          onClose={() => setAdGateRequest(null)}
+        />
+      )}
+
+      {showPlusModal && (
+        <SubscriptionModal
+          isPlusSubscriber={state.isPlusSubscriber}
+          plusExpiresAt={state.plusExpiresAt}
+          onActivatePlus={handleActivatePlus}
+          onCancelPlus={handleCancelPlus}
+          onClose={() => setShowPlusModal(false)}
+        />
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          currentUser={currentUser}
+          lockedUsername={activeUsername}
+          usernamesByUid={state.usernamesByUid}
+          initialMode={authModalMode}
+          onLockUsername={handleLockUsername}
+          onDemoSignIn={handleDemoSignIn}
+          onDemoSignOut={() => setDemoUser(null)}
+          onClose={() => setShowAuthModal(false)}
+        />
+      )}
+
+      {showSettingsModal && (
+        <SettingsModal
+          role={state.role}
+          theme={state.theme}
+          profileUsername={activeUsername}
+          writerName={state.writerName}
+          writerCountry={state.writerCountry}
+          isPlusSubscriber={state.isPlusSubscriber}
+          plusExpiresAt={state.plusExpiresAt}
+          purchaseHistory={state.purchaseHistory}
+          currentUser={currentUser}
+          onSelectRole={handleSelectRole}
+          onChangeTheme={(theme) => setState((prev) => ({ ...prev, theme }))}
+          onUpdateProfile={(writerName, writerCountry) =>
+            setState((prev) => ({ ...prev, writerName, writerCountry }))
+          }
+          onBuyPlus={handleActivatePlus}
+          onCancelPlus={handleCancelPlus}
+          onOpenAuth={(mode) => openAuth(mode ?? 'signin')}
+          onResetDemo={() => {
+            const fresh = resetState();
+            setState(fresh);
+            setActiveTab('explore');
+          }}
+          onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;
