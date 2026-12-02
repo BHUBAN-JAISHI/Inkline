@@ -14,9 +14,11 @@ import { Chapter, Genre, ReadingViewMode, Work, WorkFormat } from '../types';
 import { GENRES } from '../data/seedWorks';
 import { createCoverDataUrl, createMangaPanelPage } from '../utils/artwork';
 import { formatNumber, getAverageRating, getViewModeLabel, VIEW_MODE_OPTIONS } from '../utils/storage';
+import { isCloudinaryConfigured, uploadMediaToCloudinary } from '../lib/cloudinary';
 import { CreatorTermsModal } from './CreatorTermsModal';
 
 interface WriterStudioProps {
+  creatorUid?: string;
   writerName: string;
   writerCountry: string;
   works: Work[];
@@ -28,21 +30,8 @@ interface WriterStudioProps {
   onOpenWork: (work: Work, chapter?: Chapter) => void;
 }
 
-function readFilesAsDataUrls(files: FileList): Promise<string[]> {
-  return Promise.all(
-    Array.from(files).map(
-      (file) =>
-        new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(new Error('Failed to read file'));
-          reader.readAsDataURL(file);
-        })
-    )
-  );
-}
-
 export function WriterStudio({
+  creatorUid,
   writerName,
   writerCountry,
   works,
@@ -62,6 +51,8 @@ export function WriterStudio({
   const [chapterText, setChapterText] = useState('');
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [mangaPages, setMangaPages] = useState<string[]>([]);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [agreedToPublishTerms, setAgreedToPublishTerms] = useState(false);
   const [publishNotice, setPublishNotice] = useState<string | null>(null);
 
@@ -79,18 +70,40 @@ export function WriterStudio({
   const myWorks = works.filter((w) => w.isUserCreated);
 
   const handleCoverUpload = async (e: ChangeEvent<HTMLInputElement>) => {
-    if (!e.target.files?.length) return;
-    const [url] = await readFilesAsDataUrls(e.target.files);
-    setCoverPreview(url);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError(null);
+    setUploadingMedia(true);
+    try {
+      const url = await uploadMediaToCloudinary(file, 'covers', creatorUid ?? 'creator');
+      setCoverPreview(url);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Cover upload failed.');
+    } finally {
+      setUploadingMedia(false);
+    }
   };
 
   const handleMangaPagesUpload = async (e: ChangeEvent<HTMLInputElement>, isNextChapter = false) => {
-    if (!e.target.files?.length) return;
-    const urls = await readFilesAsDataUrls(e.target.files);
-    if (isNextChapter) {
-      setNextMangaPages(urls);
-    } else {
-      setMangaPages(urls);
+    const files = e.target.files;
+    if (!files?.length) return;
+    setUploadError(null);
+    setUploadingMedia(true);
+    try {
+      const urls = await Promise.all(
+        Array.from(files).map((file) =>
+          uploadMediaToCloudinary(file, 'chapters', creatorUid ?? 'creator')
+        )
+      );
+      if (isNextChapter) {
+        setNextMangaPages(urls);
+      } else {
+        setMangaPages(urls);
+      }
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Page upload failed.');
+    } finally {
+      setUploadingMedia(false);
     }
   };
 
@@ -325,6 +338,29 @@ export function WriterStudio({
             </div>
           )}
 
+          {uploadError && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-sm)',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--text)',
+                color: 'var(--text)',
+                fontSize: '0.84rem',
+              }}
+            >
+              {uploadError}
+            </div>
+          )}
+
+          {uploadingMedia && (
+            <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+              {isCloudinaryConfigured
+                ? 'Uploading media to Cloudinary...'
+                : 'Processing image files...'}
+            </div>
+          )}
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 5 }}>
@@ -542,8 +578,13 @@ export function WriterStudio({
             </label>
           </div>
 
-          <button type="submit" className="btn btn-primary" style={{ marginTop: 4 }}>
-            <Sparkles size={16} /> Publish to Inkline
+          <button
+            type="submit"
+            className="btn btn-primary"
+            style={{ marginTop: 4 }}
+            disabled={uploadingMedia}
+          >
+            <Sparkles size={16} /> {uploadingMedia ? 'Uploading...' : 'Publish to Inkline'}
           </button>
         </form>
 

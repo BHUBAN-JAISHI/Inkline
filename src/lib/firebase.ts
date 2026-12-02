@@ -163,3 +163,12 @@ export async function signOutUser(): Promise<void> {
   if (!auth) return;
   await signOut(auth);
 }
+
+export async function getCurrentFirebaseIdToken(): Promise<string | null> {
+  if (!auth?.currentUser) return null;
+  try {
+    return await auth.currentUser.getIdToken();
+  } catch {
+    return null;
+  }
+}

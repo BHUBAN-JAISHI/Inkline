@@ -46,6 +46,19 @@ import { DownloadsView } from './components/DownloadsView';
 import { AuthModal } from './components/AuthModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AuthUserSummary, subscribeToAuth } from './lib/firebase';
+import {
+  addChapterToSupabase,
+  addCommentToSupabase,
+  deleteChapterFromSupabase,
+  deleteWorkFromSupabase,
+  fetchCatalogFromSupabase,
+  isSupabaseConfigured,
+  publishWorkToSupabase,
+  recordPurchaseToSupabase,
+  recordUnlockToSupabase,
+  syncProfileToSupabase,
+  upsertRatingToSupabase,
+} from './lib/supabase';
 
 export function App() {
   const [state, setState] = useState<InklineState>(() => getInitialState());
@@ -102,6 +115,25 @@ export function App() {
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let cancelled = false;
+    fetchCatalogFromSupabase(currentUser?.uid).then((remote) => {
+      if (cancelled || !remote) return;
+      setState((prev) => ({
+        ...prev,
+        works: remote.works.length > 0 ? remote.works : prev.works,
+        commentsByWork:
+          Object.keys(remote.commentsByWork).length > 0
+            ? { ...prev.commentsByWork, ...remote.commentsByWork }
+            : prev.commentsByWork,
+      }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.uid]);
 
   useEffect(() => {
     if (state.theme === 'dark') {
@@ -190,6 +222,17 @@ export function App() {
         }),
       };
     });
+
+    if (isSupabaseConfigured && currentUser) {
+      recordUnlockToSupabase({
+        userUid: currentUser.uid,
+        workId,
+        chapterId,
+        action,
+        viaAd,
+        revenueInr: DEFAULT_AD_VALUE_INR,
+      }).catch(() => undefined);
+    }
   };
 
   const handleRequestChapterAccess = (
@@ -261,27 +304,43 @@ export function App() {
         }),
       };
     });
+    if (isSupabaseConfigured && currentUser) {
+      upsertRatingToSupabase(workId, currentUser.uid, stars).catch(() => undefined);
+    }
   };
 
   const handleActivatePlus = () => {
     const nextMonth = new Date();
     nextMonth.setDate(nextMonth.getDate() + 30);
+    const purchase = {
+      id: `sub-${Date.now()}`,
+      title: 'Inkline Plus — 1 Month',
+      detail: 'Unlimited ad-free views & downloads',
+      amountLabel: '₹29',
+      status: 'Completed' as const,
+      createdAt: new Date().toISOString(),
+    };
     setState((prev) => ({
       ...prev,
       isPlusSubscriber: true,
       plusExpiresAt: nextMonth.toISOString(),
-      purchaseHistory: [
-        {
-          id: `sub-${Date.now()}`,
-          title: 'Inkline Plus — 1 Month',
-          detail: 'Unlimited ad-free views & downloads',
-          amountLabel: '₹29',
-          status: 'Completed',
-          createdAt: new Date().toISOString(),
-        },
-        ...prev.purchaseHistory,
-      ],
+      purchaseHistory: [purchase, ...prev.purchaseHistory],
     }));
+    if (isSupabaseConfigured && currentUser) {
+      recordPurchaseToSupabase(currentUser.uid, purchase).catch(() => undefined);
+      if (activeUsername) {
+        syncProfileToSupabase({
+          uid: currentUser.uid,
+          username: activeUsername,
+          displayName: currentUser.displayName,
+          writerName: state.writerName,
+          country: state.writerCountry,
+          role: state.role ?? 'reader',
+          isPlusSubscriber: true,
+          plusExpiresAt: nextMonth.toISOString(),
+        }).catch(() => undefined);
+      }
+    }
     setShowPlusModal(false);
     if (adGateRequest) {
       const { workId, chapterId, action } = adGateRequest;
@@ -294,44 +353,54 @@ export function App() {
   };
 
   const handleCancelPlus = () => {
+    const cancelRecord = {
+      id: `cancel-${Date.now()}`,
+      title: 'Inkline Plus — Cancelled',
+      detail: 'Subscription ended; reverted to Free plan',
+      amountLabel: '₹0',
+      status: 'Cancelled' as const,
+      createdAt: new Date().toISOString(),
+    };
     setState((prev) => ({
       ...prev,
       isPlusSubscriber: false,
       plusExpiresAt: null,
-      purchaseHistory: [
-        {
-          id: `cancel-${Date.now()}`,
-          title: 'Inkline Plus — Cancelled',
-          detail: 'Subscription ended; reverted to Free plan',
-          amountLabel: '₹0',
-          status: 'Cancelled',
-          createdAt: new Date().toISOString(),
-        },
-        ...prev.purchaseHistory,
-      ],
+      purchaseHistory: [cancelRecord, ...prev.purchaseHistory],
     }));
+    if (isSupabaseConfigured && currentUser) {
+      recordPurchaseToSupabase(currentUser.uid, cancelRecord).catch(() => undefined);
+    }
   };
 
   const handleAddComment = (workId: string, text: string) => {
     const authorLabel = activeUsername
       ? `@${activeUsername}`
       : currentUser?.displayName || state.writerName || 'Reader';
+    const newComment = {
+      id: `cm-${Date.now()}`,
+      authorLabel,
+      text,
+      createdAt: new Date().toISOString(),
+    };
 
     setState((prev) => ({
       ...prev,
       commentsByWork: {
         ...prev.commentsByWork,
-        [workId]: [
-          {
-            id: `cm-${Date.now()}`,
-            authorLabel,
-            text,
-            createdAt: new Date().toISOString(),
-          },
-          ...(prev.commentsByWork[workId] ?? []),
-        ],
+        [workId]: [newComment, ...(prev.commentsByWork[workId] ?? [])],
       },
     }));
+
+    if (isSupabaseConfigured && currentUser) {
+      addCommentToSupabase({
+        id: newComment.id,
+        workId,
+        userUid: currentUser.uid,
+        authorLabel,
+        text,
+        createdAt: newComment.createdAt,
+      }).catch(() => undefined);
+    }
   };
 
   const handleDeleteWork = (workId: string) => {
@@ -354,6 +423,9 @@ export function App() {
     });
     if (readerTarget?.workId === workId) {
       setReaderTarget(null);
+    }
+    if (isSupabaseConfigured && currentUser) {
+      deleteWorkFromSupabase(workId).catch(() => undefined);
     }
   };
 
@@ -378,6 +450,9 @@ export function App() {
     if (readerTarget?.workId === workId && readerTarget.chapterId === chapterId) {
       setReaderTarget(null);
     }
+    if (isSupabaseConfigured && currentUser) {
+      deleteChapterFromSupabase(chapterId).catch(() => undefined);
+    }
   };
 
   const handleLockUsername = (uid: string, username: string) => {
@@ -389,6 +464,18 @@ export function App() {
         usernamesByUid: { ...prev.usernamesByUid, [uid]: username },
       };
     });
+    if (isSupabaseConfigured) {
+      syncProfileToSupabase({
+        uid,
+        username,
+        displayName: currentUser?.displayName ?? state.writerName,
+        writerName: state.writerName,
+        country: state.writerCountry,
+        role: state.role ?? 'reader',
+        isPlusSubscriber: state.isPlusSubscriber,
+        plusExpiresAt: state.plusExpiresAt,
+      }).catch(() => undefined);
+    }
   };
 
   const handleDemoSignIn = (user: AuthUserSummary) => {
@@ -746,23 +833,30 @@ export function App() {
 
         {activeTab === 'studio' && (
           <WriterStudio
+            creatorUid={currentUser?.uid}
             writerName={state.writerName}
             writerCountry={state.writerCountry}
             works={state.works}
             onUpdateProfile={(writerName, writerCountry) =>
               setState((prev) => ({ ...prev, writerName, writerCountry }))
             }
-            onPublishWork={(newWork) =>
-              setState((prev) => ({ ...prev, works: [newWork, ...prev.works] }))
-            }
-            onAddChapter={(workId, chapter) =>
+            onPublishWork={(newWork) => {
+              setState((prev) => ({ ...prev, works: [newWork, ...prev.works] }));
+              if (isSupabaseConfigured && currentUser) {
+                publishWorkToSupabase(newWork, currentUser.uid).catch(() => undefined);
+              }
+            }}
+            onAddChapter={(workId, chapter) => {
               setState((prev) => ({
                 ...prev,
                 works: prev.works.map((w) =>
                   w.id === workId ? { ...w, chapters: [...w.chapters, chapter] } : w
                 ),
-              }))
-            }
+              }));
+              if (isSupabaseConfigured && currentUser) {
+                addChapterToSupabase(workId, chapter, currentUser.uid).catch(() => undefined);
+              }
+            }}
             onDeleteWork={handleDeleteWork}
             onDeleteChapter={handleDeleteChapter}
             onOpenWork={(work, chapter) => handleOpenWork(work, chapter)}
