@@ -24,11 +24,10 @@ import {
   Work,
   WorkFormat,
 } from './types';
-import { GENRES } from './data/seedWorks';
+import { GENRES } from './data/genres';
 import {
   chapterKey,
   DEFAULT_AD_VALUE_INR,
-  formatInr,
   formatNumber,
   getAverageRating,
   getInitialState,
@@ -123,11 +122,9 @@ export function App() {
       if (cancelled || !remote) return;
       setState((prev) => ({
         ...prev,
-        works: remote.works.length > 0 ? remote.works : prev.works,
-        commentsByWork:
-          Object.keys(remote.commentsByWork).length > 0
-            ? { ...prev.commentsByWork, ...remote.commentsByWork }
-            : prev.commentsByWork,
+        works: remote.works,
+        commentsByWork: remote.commentsByWork,
+        adsWatchedCount: remote.adsWatchedCount,
       }));
     });
     return () => {
@@ -199,7 +196,6 @@ export function App() {
 
       return {
         ...prev,
-        adPoolInr: viaAd ? prev.adPoolInr + DEFAULT_AD_VALUE_INR : prev.adPoolInr,
         adsWatchedCount: viaAd ? prev.adsWatchedCount + 1 : prev.adsWatchedCount,
         purchaseHistory: nextHistory,
         unlocks: {
@@ -496,7 +492,6 @@ export function App() {
     return (
       <>
         <RoleGateway
-          adPoolInr={state.adPoolInr}
           currentUser={currentUser}
           onOpenAuth={() => openAuth('signin')}
           onSelectRole={handleSelectRole}
@@ -633,10 +628,10 @@ export function App() {
                 <Trophy size={24} color="var(--text)" />
                 <div>
                   <div className="font-display" style={{ fontWeight: 700, fontSize: '1.05rem' }}>
-                    Month-End 100% Ad Prize Pool: {formatInr(state.adPoolInr)}
+                    Monthly Creator Rankings • Private Invoice Payouts
                   </div>
                   <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                    1 ad = 1 chapter view or 1 download • 100% paid to Top 3 Popular &amp; Top 3 Rated
+                    1 ad = 1 chapter view or 1 download • Top 3 Popular &amp; Top 3 Rated winners are settled privately via invoice
                   </div>
                 </div>
               </div>
@@ -645,7 +640,7 @@ export function App() {
                 className="btn"
                 onClick={() => setActiveTab('leaderboard')}
               >
-                View Live Rankings →
+                View Rankings →
               </button>
             </div>
 
@@ -721,8 +716,28 @@ export function App() {
 
             {/* Catalog Grid */}
             {filteredWorks.length === 0 ? (
-              <div className="card" style={{ padding: 40, textAlign: 'center', color: 'var(--text-muted)' }}>
-                No series match those filters. Try clearing your search or genre filter.
+              <div className="card" style={{ padding: 44, textAlign: 'center', color: 'var(--text-muted)' }}>
+                {state.works.length === 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+                    <Feather size={30} color="var(--text)" />
+                    <div className="font-display" style={{ fontSize: '1.15rem', color: 'var(--text)', fontWeight: 700 }}>
+                      No Creations Published Yet
+                    </div>
+                    <p style={{ margin: 0, maxWidth: 440, fontSize: '0.9rem' }}>
+                      Inkline shows only real published works. Open Writer Studio to publish the
+                      first Manga, Novel, or Story Idea!
+                    </p>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => setActiveTab('studio')}
+                    >
+                      <Feather size={15} /> Open Writer Studio
+                    </button>
+                  </div>
+                ) : (
+                  'No series match those filters. Try clearing your search or genre filter.'
+                )}
               </div>
             ) : (
               <div className="works-grid">
@@ -736,7 +751,27 @@ export function App() {
                   return (
                     <article key={work.id} className="work-card">
                       <div className="work-cover" onClick={() => handleOpenWork(work)}>
-                        <img src={work.coverUrl} alt={work.title} />
+                        {work.coverUrl ? (
+                          <img src={work.coverUrl} alt={work.title} />
+                        ) : (
+                          <div
+                            style={{
+                              width: '100%',
+                              height: '100%',
+                              background: 'linear-gradient(145deg, #262626, #0A0A0A)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: 24,
+                              textAlign: 'center',
+                              color: '#FFFFFF',
+                            }}
+                          >
+                            <span className="font-display" style={{ fontSize: '1.2rem', fontWeight: 700 }}>
+                              {work.title}
+                            </span>
+                          </div>
+                        )}
                         <div className="work-cover-overlay">
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span className={`badge badge-${work.format}`}>
@@ -825,7 +860,6 @@ export function App() {
         {activeTab === 'leaderboard' && (
           <LeaderboardView
             works={state.works}
-            adPoolInr={state.adPoolInr}
             adsWatchedCount={state.adsWatchedCount}
             onOpenWork={(work) => handleOpenWork(work)}
           />
@@ -878,7 +912,7 @@ export function App() {
           style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}
         >
           <span>
-            Inkline Web/PWA MVP • 100% of ad revenue supports monthly Top Popular &amp; Top Rated creators
+            Inkline • Global Manga, Novels &amp; Story Ideas • Private Monthly Creator Payouts
           </span>
           <button
             type="button"

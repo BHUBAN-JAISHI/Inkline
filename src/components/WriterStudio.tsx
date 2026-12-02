@@ -11,8 +11,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { Chapter, Genre, ReadingViewMode, Work, WorkFormat } from '../types';
-import { GENRES } from '../data/seedWorks';
-import { createCoverDataUrl, createMangaPanelPage } from '../utils/artwork';
+import { GENRES } from '../data/genres';
 import { formatNumber, getAverageRating, getViewModeLabel, VIEW_MODE_OPTIONS } from '../utils/storage';
 import { isCloudinaryConfigured, uploadMediaToCloudinary } from '../lib/cloudinary';
 import { CreatorTermsModal } from './CreatorTermsModal';
@@ -109,23 +108,14 @@ export function WriterStudio({
 
   const commitPublishWork = () => {
     if (!title.trim() || !synopsis.trim()) return;
-
-    const accentMap: Record<WorkFormat, string> = {
-      manga: '#E5E5E5',
-      novel: '#D4D4D4',
-      idea: '#FFFFFF',
-    };
-
-    const generatedCover =
-      coverPreview ??
-      createCoverDataUrl({
-        title: title.trim(),
-        subtitle: `${genre} ${format}`,
-        accent: accentMap[format],
-        bgStart: '#262626',
-        bgEnd: '#0A0A0A',
-        motif: format === 'manga' ? 'katana' : format === 'novel' ? 'orbit' : 'quill',
-      });
+    if (format === 'manga' && mangaPages.length === 0) {
+      setUploadError('Please upload at least 1 manga page image before publishing.');
+      return;
+    }
+    if (format !== 'manga' && !chapterText.trim()) {
+      setUploadError('Please write your chapter or story content before publishing.');
+      return;
+    }
 
     const firstChapter: Chapter = {
       id: `ch-${Date.now()}`,
@@ -133,27 +123,8 @@ export function WriterStudio({
       title: chapterTitle.trim() || 'Chapter 1',
       createdAt: new Date().toISOString(),
       ...(format === 'manga'
-        ? {
-            pages:
-              mangaPages.length > 0
-                ? mangaPages
-                : [
-                    createMangaPanelPage({
-                      chapterTitle: chapterTitle.trim() || 'Chapter 1',
-                      pageNumber: 1,
-                      sceneHeading: `${genre.toUpperCase()} • ${title.trim().toUpperCase()}`,
-                      dialogueTop: 'Every legend starts with a single ink stroke.',
-                      dialogueBottom: synopsis.trim().slice(0, 72),
-                      sfx: 'INK!',
-                      accent: '#E5E5E5',
-                    }),
-                  ],
-          }
-        : {
-            content:
-              chapterText.trim() ||
-              `${synopsis.trim()}\n\n[Published on Inkline Writer Studio — ready for readers worldwide.]`,
-          }),
+        ? { pages: mangaPages }
+        : { content: chapterText.trim() }),
     };
 
     const newWork: Work = {
@@ -164,11 +135,11 @@ export function WriterStudio({
       format,
       genre,
       synopsis: synopsis.trim(),
-      coverUrl: generatedCover,
-      views: 1,
+      coverUrl: coverPreview ?? '',
+      views: 0,
       downloads: 0,
-      ratingSum: 5,
-      ratingCount: 1,
+      ratingSum: 0,
+      ratingCount: 0,
       createdAt: new Date().toISOString(),
       recommendedViewMode,
       chapters: [firstChapter],
@@ -182,13 +153,23 @@ export function WriterStudio({
     setChapterText('');
     setCoverPreview(null);
     setMangaPages([]);
+    setUploadError(null);
     setAgreedToPublishTerms(false);
     setPublishNotice(`Published "${newWork.title}"! Readers can now discover, rate, and download it.`);
   };
 
   const handlePublish = (e: FormEvent) => {
     e.preventDefault();
+    setUploadError(null);
     if (!title.trim() || !synopsis.trim()) return;
+    if (format === 'manga' && mangaPages.length === 0) {
+      setUploadError('Please upload at least 1 manga page image before publishing.');
+      return;
+    }
+    if (format !== 'manga' && !chapterText.trim()) {
+      setUploadError('Please write your chapter or story content before publishing.');
+      return;
+    }
     if (!agreedToPublishTerms) {
       setTermsModalTarget('publish-confirm');
       return;
@@ -199,6 +180,14 @@ export function WriterStudio({
   const commitAppendChapter = () => {
     const target = works.find((w) => w.id === targetWorkId);
     if (!target || !nextChapterTitle.trim()) return;
+    if (target.format === 'manga' && nextMangaPages.length === 0) {
+      setUploadError('Please upload at least 1 manga page image for this chapter.');
+      return;
+    }
+    if (target.format !== 'manga' && !nextChapterText.trim()) {
+      setUploadError('Please write chapter content before publishing.');
+      return;
+    }
 
     const nextNum = target.chapters.length + 1;
     const chapter: Chapter = {
@@ -207,25 +196,8 @@ export function WriterStudio({
       title: nextChapterTitle.trim(),
       createdAt: new Date().toISOString(),
       ...(target.format === 'manga'
-        ? {
-            pages:
-              nextMangaPages.length > 0
-                ? nextMangaPages
-                : [
-                    createMangaPanelPage({
-                      chapterTitle: nextChapterTitle.trim(),
-                      pageNumber: 1,
-                      sceneHeading: `${target.title.toUpperCase()} • CH.${nextNum}`,
-                      dialogueTop: 'The story deepens...',
-                      dialogueBottom: nextChapterTitle.trim(),
-                      sfx: 'SLASH!',
-                      accent: '#E5E5E5',
-                    }),
-                  ],
-          }
-        : {
-            content: nextChapterText.trim() || `${nextChapterTitle.trim()} — New chapter published.`,
-          }),
+        ? { pages: nextMangaPages }
+        : { content: nextChapterText.trim() }),
     };
 
     onAddChapter(target.id, chapter);
@@ -233,13 +205,23 @@ export function WriterStudio({
     setNextChapterTitle('');
     setNextChapterText('');
     setNextMangaPages([]);
+    setUploadError(null);
     setAgreedToChapterTerms(false);
   };
 
   const handleAppendChapter = (e: FormEvent) => {
     e.preventDefault();
+    setUploadError(null);
     const target = works.find((w) => w.id === targetWorkId);
     if (!target || !nextChapterTitle.trim()) return;
+    if (target.format === 'manga' && nextMangaPages.length === 0) {
+      setUploadError('Please upload at least 1 manga page image for this chapter.');
+      return;
+    }
+    if (target.format !== 'manga' && !nextChapterText.trim()) {
+      setUploadError('Please write chapter content before publishing.');
+      return;
+    }
     if (!agreedToChapterTerms) {
       setTermsModalTarget('chapter-confirm');
       return;
@@ -269,11 +251,11 @@ export function WriterStudio({
             <Feather size={13} /> WRITER STUDIO
           </span>
           <h2 className="font-display" style={{ margin: '0 0 6px', fontSize: '1.6rem' }}>
-            Publish Worldwide &amp; Earn Monthly Ad Prizes
+            Publish Worldwide &amp; Earn Monthly Rewards
           </h2>
           <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.92rem' }}>
-            Upload a Manga, Novel, or Story Idea. Top 3 Popular &amp; Top 3 Rated works split 100%
-            of Inkline’s monthly ad revenue.
+            Upload a Manga, Novel, or Story Idea. Top 3 Popular &amp; Top 3 Rated works receive
+            private month-end payouts via official invoice.
           </p>
         </div>
 
@@ -471,11 +453,11 @@ export function WriterStudio({
 
           <div>
             <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 5 }}>
-              Cover Image (optional — auto-generated if skipped)
+              Cover Image (optional — clean title card shown if skipped)
             </label>
             <label className="btn" style={{ width: '100%', justifyContent: 'flex-start' }}>
               <ImagePlus size={16} />
-              {coverPreview ? 'Cover selected ✓ (click to replace)' : 'Choose Cover Image'}
+              {coverPreview ? 'Cover uploaded ✓ (click to replace)' : 'Upload Cover Image'}
               <input type="file" accept="image/*" hidden onChange={handleCoverUpload} />
             </label>
           </div>
@@ -495,12 +477,12 @@ export function WriterStudio({
           {format === 'manga' ? (
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 5 }}>
-                Upload Manga Pages (optional — sample panel generated if empty)
+                Upload Manga Pages *
               </label>
               <label className="btn" style={{ width: '100%', justifyContent: 'flex-start' }}>
                 <ImagePlus size={16} />
                 {mangaPages.length > 0
-                  ? `${mangaPages.length} page(s) ready ✓`
+                  ? `${mangaPages.length} page(s) uploaded ✓`
                   : 'Select Manga Page Images'}
                 <input
                   type="file"
@@ -514,11 +496,12 @@ export function WriterStudio({
           ) : (
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 5 }}>
-                {format === 'idea' ? 'Story Pitch / Outline' : 'Chapter 1 Content'}
+                {format === 'idea' ? 'Story Pitch / Outline *' : 'Chapter 1 Content *'}
               </label>
               <textarea
                 className="textarea"
                 rows={5}
+                required
                 value={chapterText}
                 onChange={(e) => setChapterText(e.target.value)}
                 placeholder={

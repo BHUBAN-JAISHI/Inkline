@@ -76,7 +76,6 @@ export interface InklineState {
   theme: 'light' | 'dark';
   isPlusSubscriber: boolean;
   plusExpiresAt: string | null;
-  adPoolInr: number;
   adsWatchedCount: number;
   userRatings: Record<string, number>;
   unlocks: AdUnlockRecord;

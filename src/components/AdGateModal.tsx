@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Crown, Download, Eye, Play, Sparkles, Trophy, X } from 'lucide-react';
 import { AdGateRequest } from '../types';
-import { DEFAULT_AD_VALUE_INR, formatInr } from '../utils/storage';
 
 interface AdGateModalProps {
   request: AdGateRequest;
@@ -12,30 +11,9 @@ interface AdGateModalProps {
 
 const AD_DURATION_SEC = 5;
 
-const SPONSOR_SPOTS = [
-  {
-    brand: 'Sakura Ink Tablets',
-    headline: 'Sketch Manga Anywhere with Zero-Lag Stylus',
-    tag: 'Creator Hardware Partner',
-  },
-  {
-    brand: 'KuroHost Cloud',
-    headline: 'Fast Global CDN for Indie Webtoons & Novels',
-    tag: 'Infrastructure Sponsor',
-  },
-  {
-    brand: 'Chai & Chapters',
-    headline: 'Late-Night Matcha & Roast for Storytellers',
-    tag: 'Community Sponsor',
-  },
-];
-
 export function AdGateModal({ request, onComplete, onOpenPlus, onClose }: AdGateModalProps) {
   const [started, setStarted] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(AD_DURATION_SEC);
-
-  const sponsor =
-    SPONSOR_SPOTS[(request.workTitle.length + request.chapterTitle.length) % SPONSOR_SPOTS.length];
 
   useEffect(() => {
     if (!started) return;
@@ -75,7 +53,7 @@ export function AdGateModal({ request, onComplete, onOpenPlus, onClose }: AdGate
           will interrupt this {request.action === 'download' ? 'download' : 'chapter'}.
         </p>
 
-        {/* Simulated Rewarded Ad Box */}
+        {/* Rewarded Ad Slot */}
         <div
           style={{
             borderRadius: 'var(--radius-md)',
@@ -87,18 +65,18 @@ export function AdGateModal({ request, onComplete, onOpenPlus, onClose }: AdGate
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.04em' }}>
-              SPONSORED • {sponsor.tag.toUpperCase()}
+              REWARDED AD SLOT
             </span>
             <span style={{ fontSize: '0.78rem', color: 'var(--text)', fontWeight: 700 }}>
-              +{formatInr(DEFAULT_AD_VALUE_INR)} to Creator Pool
+              Supports Creator Rewards
             </span>
           </div>
 
-          <div className="font-display" style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: 4 }}>
-            {sponsor.brand}
+          <div className="font-display" style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: 4 }}>
+            Inkline Rewarded Ad Break
           </div>
-          <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginBottom: 14 }}>
-            {sponsor.headline}
+          <div style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: 14 }}>
+            Watch one short ad to unlock this chapter without further interruptions.
           </div>
 
           {!started ? (
@@ -139,8 +117,8 @@ export function AdGateModal({ request, onComplete, onOpenPlus, onClose }: AdGate
         >
           <Trophy size={16} style={{ flexShrink: 0 }} />
           <span>
-            <strong>100% Creator Payout:</strong> Every ad watched funds the month-end Top 3
-            Popular &amp; Top 3 Rated manga prizes.
+            <strong>Creator Rewards:</strong> Ad views support monthly Top 3 Popular &amp; Top 3
+            Rated creators, settled privately via official invoice.
           </span>
         </div>
 

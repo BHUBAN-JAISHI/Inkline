@@ -51,6 +51,7 @@ interface DbWorkRow {
 export async function fetchCatalogFromSupabase(currentUid?: string): Promise<{
   works: Work[];
   commentsByWork: Record<string, WorkComment[]>;
+  adsWatchedCount: number;
 } | null> {
   if (!supabase) return null;
 
@@ -91,10 +92,13 @@ export async function fetchCatalogFromSupabase(currentUid?: string): Promise<{
       })),
   }));
 
-  const { data: commentRows } = await supabase
-    .from('comments')
-    .select('id, work_id, author_label, body, created_at')
-    .order('created_at', { ascending: false });
+  const [{ data: commentRows }, { count: adCount }] = await Promise.all([
+    supabase
+      .from('comments')
+      .select('id, work_id, author_label, body, created_at')
+      .order('created_at', { ascending: false }),
+    supabase.from('ad_events').select('*', { count: 'exact', head: true }),
+  ]);
 
   const commentsByWork: Record<string, WorkComment[]> = {};
   for (const row of commentRows ?? []) {
@@ -108,7 +112,11 @@ export async function fetchCatalogFromSupabase(currentUid?: string): Promise<{
     });
   }
 
-  return { works, commentsByWork };
+  return {
+    works,
+    commentsByWork,
+    adsWatchedCount: adCount ?? 0,
+  };
 }
 
 export async function syncProfileToSupabase(params: {

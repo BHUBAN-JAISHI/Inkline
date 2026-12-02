@@ -55,11 +55,31 @@ export function DownloadsView({ works, unlocks, onOpenWork }: DownloadsViewProps
           {downloadedItems.map(({ work, chapter }) => (
             <div key={chapterKey(work.id, chapter.id)} className="card" style={{ padding: 16 }}>
               <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
-                <img
-                  src={work.coverUrl}
-                  alt={work.title}
-                  style={{ width: 54, height: 72, borderRadius: 8, objectFit: 'cover' }}
-                />
+                {work.coverUrl ? (
+                  <img
+                    src={work.coverUrl}
+                    alt={work.title}
+                    style={{ width: 54, height: 72, borderRadius: 8, objectFit: 'cover' }}
+                  />
+                ) : (
+                  <div
+                    className="font-display"
+                    style={{
+                      width: 54,
+                      height: 72,
+                      borderRadius: 8,
+                      background: 'var(--btn-black)',
+                      color: 'var(--btn-black-text)',
+                      display: 'grid',
+                      placeItems: 'center',
+                      fontWeight: 700,
+                      fontSize: '0.78rem',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {work.format.toUpperCase()}
+                  </div>
+                )}
                 <div style={{ minWidth: 0 }}>
                   <span className={`badge badge-${work.format}`} style={{ marginBottom: 4 }}>
                     {work.format.toUpperCase()}

@@ -1,17 +1,14 @@
 import { BookOpen, Feather, LogIn, ShieldCheck, Sparkles, Trophy, User } from 'lucide-react';
 import { UserRole } from '../types';
-import { formatInr } from '../utils/storage';
 import { AuthUserSummary } from '../lib/firebase';
 
 interface RoleGatewayProps {
-  adPoolInr: number;
   currentUser: AuthUserSummary | null;
   onOpenAuth: () => void;
   onSelectRole: (role: UserRole) => void;
 }
 
 export function RoleGateway({
-  adPoolInr,
   currentUser,
   onOpenAuth,
   onSelectRole,
@@ -35,7 +32,7 @@ export function RoleGateway({
             </div>
             <div>
               <span className="badge badge-idea" style={{ marginBottom: 4 }}>
-                <Trophy size={13} /> Month-End Pool: {formatInr(adPoolInr)} (100% Ad Earnings)
+                <Trophy size={13} /> Monthly Creator Rewards • Private Payout via Invoice
               </span>
               <h1 className="font-display" style={{ margin: 0, fontSize: 'clamp(1.9rem, 4vw, 2.8rem)' }}>
                 Welcome to Inkline
@@ -59,8 +56,8 @@ export function RoleGateway({
         <p style={{ color: 'var(--text-muted)', fontSize: '1.05rem', maxWidth: 660, lineHeight: 1.6 }}>
           A global home for creators and readers to publish <strong>Manga</strong>,{' '}
           <strong>Novels</strong>, and <strong>Story Ideas</strong>. Watch just 1 ad per chapter or
-          download—and 100% of ad revenue goes straight to the month’s Top Popular &amp; Top Rated
-          series.
+          download—Top Popular and Top Rated creators receive month-end rewards privately via
+          official invoice.
         </p>
 
         <div className="gateway-grid">
@@ -102,8 +99,8 @@ export function RoleGateway({
               Open as Writer
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.94rem', lineHeight: 1.55 }}>
-              Upload your manga chapters, novels, or story ideas to readers worldwide. Compete for
-              the month-end 50/50 prize pool across Top 3 Popular and Top 3 Rated works.
+              Upload your manga chapters, novels, or story ideas to readers worldwide. Top 3 Popular
+              and Top 3 Rated creators receive private month-end payouts via invoice.
             </p>
             <div style={{ marginTop: 'auto', paddingTop: 8, color: 'var(--text)', fontWeight: 700 }}>
               Open Creator Studio →
@@ -124,7 +121,7 @@ export function RoleGateway({
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <ShieldCheck size={16} color="var(--emerald)" /> 1 Ad = 1 Chapter View or 1 Download (no repeat ads on unlocked chapters)
           </span>
-          <span>• Switch between Reader &amp; Writer anytime</span>
+          <span>• Switch between Reader &amp; Writer anytime in Settings</span>
         </div>
       </div>
     </div>
