@@ -1,9 +1,12 @@
 import {
   BookOpen,
   Crown,
+  ExternalLink,
   Feather,
+  HelpCircle,
   Lock,
   LogIn,
+  Mail,
   Moon,
   Receipt,
   RotateCcw,
@@ -391,6 +394,61 @@ export function SettingsModal({
                   <Moon size={15} /> Black &amp; Grey
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* About & Support */}
+          <div
+            style={{
+              padding: 16,
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--border-strong)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <HelpCircle size={16} />
+              <span className="font-display" style={{ fontWeight: 700 }}>
+                About &amp; Support
+              </span>
+            </div>
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              <strong>Inkline</strong> is a global reading and publishing platform for Manga, Novels,
+              and Story Ideas. Need help with uploads, payouts, or your account? Reach out anytime.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <a
+                href="https://www.instagram.com/inkl_line/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn"
+                style={{ textDecoration: 'none', justifyContent: 'space-between' }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                    <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                  </svg>
+                  Instagram: @inkl_line
+                </span>
+                <ExternalLink size={14} color="var(--text-muted)" />
+              </a>
+
+              <a
+                href="mailto:inklinesupport@gmail.com"
+                className="btn"
+                style={{ textDecoration: 'none', justifyContent: 'space-between' }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <Mail size={15} />
+                  Support: inklinesupport@gmail.com
+                </span>
+                <ExternalLink size={14} color="var(--text-muted)" />
+              </a>
             </div>
           </div>
 

@@ -359,7 +359,7 @@ export function CreatorTermsModal({
             <p style={{ margin: 0 }}>
               For payout inquiries, optional co-ownership proposals, copyright reports, or milestone
               partnership negotiations, contact <strong>Inkline Support</strong> through the Help
-              Center in the Inkline app or at <strong>support@inklineapp.com</strong>.
+              Center in the Inkline app or at <strong>inklinesupport@gmail.com</strong>.
             </p>
           </section>
         </div>
