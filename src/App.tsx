@@ -606,40 +606,6 @@ export function App() {
       <main className="container" style={{ paddingTop: 24, paddingBottom: 48, flex: 1 }}>
         {state.role === 'reader' && activeTab === 'explore' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            {/* Live Monthly Pool Callout */}
-            <div
-              className="card"
-              style={{
-                padding: '16px 20px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 14,
-                flexWrap: 'wrap',
-                background: 'var(--surface)',
-                borderColor: 'var(--border-strong)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-                <Trophy size={24} color="var(--text)" style={{ flexShrink: 0, marginTop: 2 }} />
-                <div>
-                  <div className="font-display" style={{ fontWeight: 700, fontSize: '1.05rem' }}>
-                    Monthly Creator Rankings • Private Invoice Payouts
-                  </div>
-                  <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-                    1 ad = 1 chapter view or 1 download • Top 3 Popular &amp; Top 3 Rated winners are settled privately via invoice
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn explore-callout-btn"
-                onClick={() => setActiveTab('leaderboard')}
-              >
-                View Rankings →
-              </button>
-            </div>
-
             {/* Search + Sort + Format Bar */}
             <div className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>

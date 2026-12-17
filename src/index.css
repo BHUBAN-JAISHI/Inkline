@@ -708,9 +708,6 @@ button {
     left: auto;
     right: 0;
   }
-  .explore-callout-btn {
-    width: 100%;
-  }
   .form-grid-2 {
     grid-template-columns: 1fr;
   }
