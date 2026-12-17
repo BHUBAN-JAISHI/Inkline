@@ -26,15 +26,15 @@ export function RoleGateway({
             marginBottom: 18,
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div className="brand-mark" style={{ width: 46, height: 46 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <div className="brand-mark" style={{ width: 46, height: 46, flexShrink: 0 }}>
               <Feather size={22} />
             </div>
             <div>
-              <span className="badge badge-idea" style={{ marginBottom: 4 }}>
-                <Trophy size={13} /> Monthly Creator Rewards • Private Payout via Invoice
+              <span className="badge badge-idea gateway-badge" style={{ marginBottom: 6 }}>
+                <Trophy size={13} style={{ flexShrink: 0 }} /> Monthly Creator Rewards • Private Payout via Invoice
               </span>
-              <h1 className="font-display" style={{ margin: 0, fontSize: 'clamp(1.9rem, 4vw, 2.8rem)' }}>
+              <h1 className="font-display" style={{ margin: 0, fontSize: 'clamp(1.75rem, 4vw, 2.8rem)' }}>
                 Welcome to Inkline
               </h1>
             </div>
@@ -113,15 +113,16 @@ export function RoleGateway({
             marginTop: 22,
             display: 'flex',
             flexWrap: 'wrap',
-            gap: 16,
+            gap: '8px 18px',
             color: 'var(--text-muted)',
             fontSize: '0.84rem',
           }}
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <ShieldCheck size={16} color="var(--emerald)" /> 1 Ad = 1 Chapter View or 1 Download (no repeat ads on unlocked chapters)
+          <span style={{ display: 'inline-flex', alignItems: 'flex-start', gap: 6 }}>
+            <ShieldCheck size={16} color="var(--emerald)" style={{ flexShrink: 0, marginTop: 2 }} />
+            <span>1 Ad = 1 Chapter View or 1 Download (no repeat ads on unlocked chapters)</span>
           </span>
-          <span>• Switch between Reader &amp; Writer anytime in Settings</span>
+          <span>Switch between Reader &amp; Writer anytime in Settings</span>
         </div>
       </div>
     </div>

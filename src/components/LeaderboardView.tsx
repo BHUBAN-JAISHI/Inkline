@@ -169,7 +169,7 @@ export function LeaderboardView({
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <div className="prizes-kpis">
             <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-sm)', background: 'var(--surface-elevated)', border: '1px solid var(--border)' }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Verified Ads Watched</div>
               <div className="font-display" style={{ fontSize: '1.35rem', fontWeight: 700 }}>
@@ -189,7 +189,7 @@ export function LeaderboardView({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))',
           gap: 20,
         }}
       >

@@ -118,7 +118,8 @@ button {
   gap: 14px;
   min-height: 68px;
   flex-wrap: wrap;
-  padding: 10px 0;
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 
 .brand {
@@ -430,6 +431,23 @@ button {
   border-color: var(--text);
 }
 
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.explore-sort {
+  width: auto;
+  min-width: 180px;
+}
+
+.prizes-kpis {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 /* Filter chips */
 .chip-row {
   display: flex;
@@ -633,13 +651,98 @@ button {
   .nav-tabs {
     order: 3;
     width: 100%;
+    border-radius: 14px;
+    flex-wrap: nowrap;
     justify-content: space-between;
     overflow-x: auto;
+    gap: 4px;
   }
   .nav-tab {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     justify-content: center;
-    padding: 8px 10px;
+    padding: 8px 8px;
+    font-size: 0.79rem;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 14px;
+  }
+  .top-nav-inner {
+    min-height: auto;
+    gap: 10px;
+  }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+  }
+  .brand-title {
+    font-size: 1.12rem;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .nav-actions .btn {
+    padding: 7px 11px;
     font-size: 0.8rem;
+  }
+  .explore-sort {
+    width: 100%;
+    min-width: 0;
+  }
+  .explore-filter-row {
+    width: 100%;
+  }
+  .filter-dropdown {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .filter-dropdown > .chip {
+    width: 100%;
+    justify-content: center;
+  }
+  .filter-dropdown-genre .filter-popover {
+    left: auto;
+    right: 0;
+  }
+  .explore-callout-btn {
+    width: 100%;
+  }
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .prizes-kpis {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .modal-backdrop {
+    padding: 10px;
+  }
+  .modal-panel {
+    padding: 16px;
+    border-radius: 14px;
+    max-height: 94vh;
+  }
+  .gateway-hero {
+    padding: 20px 14px;
+    align-items: flex-start;
+  }
+  .gateway-badge {
+    white-space: normal;
+    line-height: 1.35;
+    border-radius: 10px;
+  }
+  .gateway-choice {
+    padding: 18px;
+    border-radius: var(--radius-md);
+  }
+  .view-mode-grid .btn {
+    min-height: 44px;
+    font-size: 0.78rem !important;
+    line-height: 1.25;
   }
 }

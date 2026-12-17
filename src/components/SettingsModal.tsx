@@ -129,7 +129,7 @@ export function SettingsModal({
                 )}
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div className="form-grid-2">
                 <div>
                   <label
                     style={{
@@ -171,19 +171,23 @@ export function SettingsModal({
               <button
                 type="button"
                 className="btn"
-                style={{ justifyContent: 'space-between' }}
+                style={{ justifyContent: 'space-between', gap: 10 }}
                 onClick={() => {
                   onClose();
                   onOpenAuth('signin');
                 }}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
-                  {currentUser ? <User size={15} /> : <LogIn size={15} />}
-                  {currentUser
-                    ? `${currentUser.displayName} (${currentUser.email || currentUser.providerLabel})`
-                    : 'Sign In with Google / Gmail'}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, textAlign: 'left', minWidth: 0 }}>
+                  {currentUser ? <User size={15} style={{ flexShrink: 0 }} /> : <LogIn size={15} style={{ flexShrink: 0 }} />}
+                  <span>
+                    {currentUser
+                      ? `${currentUser.displayName} (${currentUser.email || currentUser.providerLabel})`
+                      : 'Sign In with Google / Gmail'}
+                  </span>
                 </span>
-                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Manage →</span>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  Manage →
+                </span>
               </button>
             </div>
           </div>

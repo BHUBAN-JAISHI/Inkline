@@ -620,8 +620,8 @@ export function App() {
                 borderColor: 'var(--border-strong)',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <Trophy size={24} color="var(--text)" />
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                <Trophy size={24} color="var(--text)" style={{ flexShrink: 0, marginTop: 2 }} />
                 <div>
                   <div className="font-display" style={{ fontWeight: 700, fontSize: '1.05rem' }}>
                     Monthly Creator Rankings • Private Invoice Payouts
@@ -633,7 +633,7 @@ export function App() {
               </div>
               <button
                 type="button"
-                className="btn"
+                className="btn explore-callout-btn"
                 onClick={() => setActiveTab('leaderboard')}
               >
                 View Rankings →
@@ -654,13 +654,12 @@ export function App() {
                     style={{ paddingLeft: 36 }}
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search manga, novels, story ideas, or creators..."
+                    placeholder="Search manga, novels, ideas..."
                   />
                 </div>
 
                 <select
-                  className="select"
-                  style={{ width: 'auto', minWidth: 180 }}
+                  className="select explore-sort"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortOption)}
                   aria-label="Sort series"
@@ -670,7 +669,7 @@ export function App() {
                   <option value="newest">Sort: Newest</option>
                 </select>
 
-                <div className="chip-row" ref={filterControlsRef}>
+                <div className="chip-row explore-filter-row" ref={filterControlsRef}>
                   {[
                     {
                       key: 'format' as const,
@@ -708,7 +707,7 @@ export function App() {
                   ].map((menu) => {
                     const isOpen = openFilterMenu === menu.key;
                     return (
-                      <div key={menu.key} className="filter-dropdown">
+                      <div key={menu.key} className={`filter-dropdown filter-dropdown-${menu.key}`}>
                         <button
                           type="button"
                           className={`chip ${menu.isActive || isOpen ? 'active' : ''}`}
