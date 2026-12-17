@@ -77,7 +77,7 @@ export function RoleGateway({
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.94rem', lineHeight: 1.55 }}>
               Browse global manga, novels, and story pitches sorted by genre, popularity, and
-              rating. Unlock chapters or offline downloads with 1 ad—or go unlimited for ₹29/month.
+              rating. Unlock chapters or offline downloads by watching 1 short ad.
             </p>
             <div style={{ marginTop: 'auto', paddingTop: 8, color: 'var(--text)', fontWeight: 700 }}>
               Start Reading →
@@ -91,19 +91,19 @@ export function RoleGateway({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="badge badge-idea">
-                <Feather size={14} /> WRITER STUDIO
+                <Feather size={14} /> EDITOR DASHBOARD
               </span>
               <Trophy size={18} color="var(--text)" />
             </div>
             <h2 className="font-display" style={{ margin: 0, fontSize: '1.45rem' }}>
-              Open as Writer
+              Open as Editor / Writer
             </h2>
             <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.94rem', lineHeight: 1.55 }}>
-              Upload your manga chapters, novels, or story ideas to readers worldwide. Top 3 Popular
-              and Top 3 Rated creators receive private month-end payouts via invoice.
+              Access your Creator Dashboard to publish manga, novels, or story ideas, track views
+              and ad unlocks, and manage all your creations.
             </p>
             <div style={{ marginTop: 'auto', paddingTop: 8, color: 'var(--text)', fontWeight: 700 }}>
-              Open Creator Studio →
+              Open Editor Dashboard →
             </div>
           </button>
         </div>

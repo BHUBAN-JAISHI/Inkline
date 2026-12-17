@@ -1,6 +1,5 @@
 import {
   BookOpen,
-  Crown,
   ExternalLink,
   Feather,
   HelpCircle,
@@ -24,15 +23,11 @@ interface SettingsModalProps {
   profileUsername: string | null;
   writerName: string;
   writerCountry: string;
-  isPlusSubscriber: boolean;
-  plusExpiresAt: string | null;
   purchaseHistory: PurchaseRecord[];
   currentUser: AuthUserSummary | null;
   onSelectRole: (role: UserRole) => void;
   onChangeTheme: (theme: 'light' | 'dark') => void;
   onUpdateProfile: (name: string, country: string) => void;
-  onBuyPlus: () => void;
-  onCancelPlus: () => void;
   onOpenAuth: (mode?: 'signin' | 'signup') => void;
   onResetDemo: () => void;
   onClose: () => void;
@@ -44,15 +39,11 @@ export function SettingsModal({
   profileUsername,
   writerName,
   writerCountry,
-  isPlusSubscriber,
-  plusExpiresAt,
   purchaseHistory,
   currentUser,
   onSelectRole,
   onChangeTheme,
   onUpdateProfile,
-  onBuyPlus,
-  onCancelPlus,
   onOpenAuth,
   onResetDemo,
   onClose,
@@ -197,61 +188,7 @@ export function SettingsModal({
             </div>
           </div>
 
-          {/* Subscription Buy / Cancel */}
-          <div
-            style={{
-              padding: 16,
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--border-strong)',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 10,
-                flexWrap: 'wrap',
-                marginBottom: 8,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                <Crown size={16} />
-                <span className="font-display" style={{ fontWeight: 700 }}>
-                  Subscription — Inkline Plus
-                </span>
-              </div>
-              <span className={isPlusSubscriber ? 'badge badge-plus' : 'badge badge-idea'}>
-                {isPlusSubscriber ? 'ACTIVE • ₹29/mo' : 'FREE PLAN'}
-              </span>
-            </div>
-
-            <p style={{ margin: '0 0 12px', fontSize: '0.84rem', color: 'var(--text-muted)' }}>
-              {isPlusSubscriber
-                ? `Unlimited ad-free views & downloads active until ${
-                    plusExpiresAt ? new Date(plusExpiresAt).toLocaleDateString() : 'next month'
-                  }.`
-                : 'Upgrade for ₹29/month for unlimited ad-free chapter views and offline downloads.'}
-            </p>
-
-            {isPlusSubscriber ? (
-              <button type="button" className="btn" style={{ width: '100%' }} onClick={onCancelPlus}>
-                Cancel Subscription
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary"
-                style={{ width: '100%' }}
-                onClick={onBuyPlus}
-              >
-                <Crown size={15} /> Buy Inkline Plus — ₹29 / Month
-              </button>
-            )}
-          </div>
-
-          {/* Purchase History */}
+          {/* Purchase & Unlock History */}
           <div>
             <div
               style={{
@@ -264,7 +201,7 @@ export function SettingsModal({
               <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
                 <Receipt size={16} />
                 <span className="font-display" style={{ fontWeight: 700 }}>
-                  Purchase History ({purchaseHistory.length})
+                  Unlock History ({purchaseHistory.length})
                 </span>
               </div>
             </div>
@@ -280,8 +217,8 @@ export function SettingsModal({
                   color: 'var(--text-muted)',
                 }}
               >
-                No purchases yet. Buy Inkline Plus (₹29/mo) or unlock chapter downloads to see your
-                receipts here.
+                No unlocks yet. Watch 1 ad to unlock offline chapter downloads and see your receipts
+                here.
               </div>
             ) : (
               <div

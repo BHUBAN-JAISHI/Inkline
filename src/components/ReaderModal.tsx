@@ -23,7 +23,6 @@ import {
 interface ReaderModalProps {
   work: Work;
   initialChapterId?: string;
-  isPlusSubscriber: boolean;
   unlocks: AdUnlockRecord;
   userRating?: number;
   comments: WorkComment[];
@@ -38,7 +37,6 @@ interface ReaderModalProps {
 export function ReaderModal({
   work,
   initialChapterId,
-  isPlusSubscriber,
   unlocks,
   userRating,
   comments,
@@ -67,7 +65,7 @@ export function ReaderModal({
   );
   const activeChapter = work.chapters[activeIdx];
   const key = activeChapter ? chapterKey(work.id, activeChapter.id) : '';
-  const isViewUnlocked = isPlusSubscriber || Boolean(unlocks.viewedChapters[key]);
+  const isViewUnlocked = Boolean(unlocks.viewedChapters[key]);
   const isDownloaded = Boolean(unlocks.downloadedChapters[key]);
   const avgRating = getAverageRating(work);
 
@@ -93,7 +91,7 @@ export function ReaderModal({
   const handleSelectChapter = (chapter: Chapter) => {
     setActiveChapterId(chapter.id);
     const k = chapterKey(work.id, chapter.id);
-    if (!isPlusSubscriber && !unlocks.viewedChapters[k]) {
+    if (!unlocks.viewedChapters[k]) {
       onRequestChapterAccess(work, chapter, 'view');
     }
   };
@@ -426,7 +424,7 @@ export function ReaderModal({
           <div className="chip-row">
             {work.chapters.map((ch) => {
               const chKey = chapterKey(work.id, ch.id);
-              const unlocked = isPlusSubscriber || Boolean(unlocks.viewedChapters[chKey]);
+              const unlocked = Boolean(unlocks.viewedChapters[chKey]);
               const isActive = activeChapter?.id === ch.id;
               return (
                 <button
@@ -476,8 +474,7 @@ export function ReaderModal({
                   className="btn btn-primary"
                   onClick={() => onRequestChapterAccess(work, activeChapter, 'download')}
                 >
-                  <Download size={15} />
-                  {isPlusSubscriber ? 'Download (Plus)' : 'Download (1 Ad)'}
+                  <Download size={15} /> Download (1 Ad)
                 </button>
               )}
             </div>

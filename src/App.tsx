@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   BookOpen,
-  Crown,
+  BookPlus,
+  Check,
+  ChevronDown,
   Download,
   Feather,
+  Filter,
   Flame,
+  FolderOpen,
   LogIn,
   RotateCcw,
   Search,
@@ -12,11 +17,13 @@ import {
   Star,
   Trophy,
   User,
+  X,
 } from 'lucide-react';
 import {
   AdGateRequest,
   AppTab,
   Chapter,
+  EditorTab,
   Genre,
   InklineState,
   SortOption,
@@ -37,7 +44,6 @@ import {
 } from './utils/storage';
 import { RoleGateway } from './components/RoleGateway';
 import { AdGateModal } from './components/AdGateModal';
-import { SubscriptionModal } from './components/SubscriptionModal';
 import { ReaderModal } from './components/ReaderModal';
 import { WriterStudio } from './components/WriterStudio';
 import { LeaderboardView } from './components/LeaderboardView';
@@ -53,30 +59,38 @@ import {
   fetchCatalogFromSupabase,
   isSupabaseConfigured,
   publishWorkToSupabase,
-  recordPurchaseToSupabase,
   recordUnlockToSupabase,
   syncProfileToSupabase,
   upsertRatingToSupabase,
 } from './lib/supabase';
+
+const FORMAT_FILTER_LABELS: Record<WorkFormat | 'all', string> = {
+  all: 'All Formats',
+  manga: 'Mangas',
+  novel: 'Novels',
+  idea: 'Story Ideas',
+};
 
 export function App() {
   const [state, setState] = useState<InklineState>(() => getInitialState());
   const [activeTab, setActiveTab] = useState<AppTab>(() =>
     state.role === 'writer' ? 'studio' : 'explore'
   );
+  const [editorTab, setEditorTab] = useState<EditorTab>('publish');
 
   // Explore filters
   const [searchQuery, setSearchQuery] = useState('');
   const [formatFilter, setFormatFilter] = useState<WorkFormat | 'all'>('all');
   const [genreFilter, setGenreFilter] = useState<Genre | 'all'>('all');
+  const [openFilterMenu, setOpenFilterMenu] = useState<'format' | 'genre' | null>(null);
   const [sortBy, setSortBy] = useState<SortOption>('popularity');
+  const filterControlsRef = useRef<HTMLDivElement>(null);
 
   // Active modals
   const [readerTarget, setReaderTarget] = useState<{ workId: string; chapterId?: string } | null>(
     null
   );
   const [adGateRequest, setAdGateRequest] = useState<AdGateRequest | null>(null);
-  const [showPlusModal, setShowPlusModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signin');
   const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -88,6 +102,26 @@ export function App() {
   const activeUsername = currentUser
     ? state.usernamesByUid[currentUser.uid] ?? null
     : state.profileUsername;
+
+  useEffect(() => {
+    if (!openFilterMenu) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (filterControlsRef.current && !filterControlsRef.current.contains(event.target as Node)) {
+        setOpenFilterMenu(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenFilterMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openFilterMenu]);
 
   useEffect(() => {
     return subscribeToAuth((user) => {
@@ -166,9 +200,17 @@ export function App() {
     [readerTarget, state.works]
   );
 
+  const myWorksCount = useMemo(
+    () => state.works.filter((w) => w.isUserCreated).length,
+    [state.works]
+  );
+
   const handleSelectRole = (role: UserRole) => {
     setState((prev) => ({ ...prev, role }));
     setActiveTab(role === 'writer' ? 'studio' : 'explore');
+    if (role === 'writer') {
+      setEditorTab('publish');
+    }
   };
 
   const applyUnlock = (workId: string, chapterId: string, action: 'view' | 'download', viaAd: boolean) => {
@@ -186,7 +228,7 @@ export function App() {
                 id: `dl-${Date.now()}`,
                 title: `Offline Download: ${targetWork.title}`,
                 detail: targetChapter.title,
-                amountLabel: viaAd ? '1 Ad' : 'Plus',
+                amountLabel: '1 Ad',
                 status: 'Ad-Unlocked' as const,
                 createdAt: new Date().toISOString(),
               },
@@ -238,10 +280,9 @@ export function App() {
   ) => {
     const key = chapterKey(work.id, chapter.id);
     const isAlreadyUnlocked =
-      state.isPlusSubscriber ||
-      (action === 'view'
+      action === 'view'
         ? Boolean(state.unlocks.viewedChapters[key])
-        : Boolean(state.unlocks.downloadedChapters[key]));
+        : Boolean(state.unlocks.downloadedChapters[key]);
 
     if (isAlreadyUnlocked) {
       if (action === 'download') {
@@ -302,69 +343,6 @@ export function App() {
     });
     if (isSupabaseConfigured && currentUser) {
       upsertRatingToSupabase(workId, currentUser.uid, stars).catch(() => undefined);
-    }
-  };
-
-  const handleActivatePlus = () => {
-    const nextMonth = new Date();
-    nextMonth.setDate(nextMonth.getDate() + 30);
-    const purchase = {
-      id: `sub-${Date.now()}`,
-      title: 'Inkline Plus — 1 Month',
-      detail: 'Unlimited ad-free views & downloads',
-      amountLabel: '₹29',
-      status: 'Completed' as const,
-      createdAt: new Date().toISOString(),
-    };
-    setState((prev) => ({
-      ...prev,
-      isPlusSubscriber: true,
-      plusExpiresAt: nextMonth.toISOString(),
-      purchaseHistory: [purchase, ...prev.purchaseHistory],
-    }));
-    if (isSupabaseConfigured && currentUser) {
-      recordPurchaseToSupabase(currentUser.uid, purchase).catch(() => undefined);
-      if (activeUsername) {
-        syncProfileToSupabase({
-          uid: currentUser.uid,
-          username: activeUsername,
-          displayName: currentUser.displayName,
-          writerName: state.writerName,
-          country: state.writerCountry,
-          role: state.role ?? 'reader',
-          isPlusSubscriber: true,
-          plusExpiresAt: nextMonth.toISOString(),
-        }).catch(() => undefined);
-      }
-    }
-    setShowPlusModal(false);
-    if (adGateRequest) {
-      const { workId, chapterId, action } = adGateRequest;
-      applyUnlock(workId, chapterId, action, false);
-      setAdGateRequest(null);
-      if (action === 'view') {
-        setReaderTarget({ workId, chapterId });
-      }
-    }
-  };
-
-  const handleCancelPlus = () => {
-    const cancelRecord = {
-      id: `cancel-${Date.now()}`,
-      title: 'Inkline Plus — Cancelled',
-      detail: 'Subscription ended; reverted to Free plan',
-      amountLabel: '₹0',
-      status: 'Cancelled' as const,
-      createdAt: new Date().toISOString(),
-    };
-    setState((prev) => ({
-      ...prev,
-      isPlusSubscriber: false,
-      plusExpiresAt: null,
-      purchaseHistory: [cancelRecord, ...prev.purchaseHistory],
-    }));
-    if (isSupabaseConfigured && currentUser) {
-      recordPurchaseToSupabase(currentUser.uid, cancelRecord).catch(() => undefined);
     }
   };
 
@@ -468,8 +446,8 @@ export function App() {
         writerName: state.writerName,
         country: state.writerCountry,
         role: state.role ?? 'reader',
-        isPlusSubscriber: state.isPlusSubscriber,
-        plusExpiresAt: state.plusExpiresAt,
+        isPlusSubscriber: false,
+        plusExpiresAt: null,
       }).catch(() => undefined);
     }
   };
@@ -520,7 +498,14 @@ export function App() {
           <button
             type="button"
             className="brand"
-            onClick={() => setActiveTab('explore')}
+            onClick={() => {
+              if (state.role === 'writer') {
+                setActiveTab('studio');
+                setEditorTab('publish');
+              } else {
+                setActiveTab('explore');
+              }
+            }}
             title="Inkline Home"
           >
             <div className="brand-mark">
@@ -533,34 +518,54 @@ export function App() {
           </button>
 
           <nav className="nav-tabs" aria-label="Main sections">
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'explore' ? 'active' : ''}`}
-              onClick={() => setActiveTab('explore')}
-            >
-              <BookOpen size={15} /> Explore
-            </button>
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'downloads' ? 'active' : ''}`}
-              onClick={() => setActiveTab('downloads')}
-            >
-              <Download size={15} /> Downloads
-            </button>
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'leaderboard' ? 'active' : ''}`}
-              onClick={() => setActiveTab('leaderboard')}
-            >
-              <Trophy size={15} /> Prizes
-            </button>
-            <button
-              type="button"
-              className={`nav-tab ${activeTab === 'studio' ? 'active' : ''}`}
-              onClick={() => setActiveTab('studio')}
-            >
-              <Feather size={15} /> Writer Studio
-            </button>
+            {state.role === 'reader' ? (
+              <>
+                <button
+                  type="button"
+                  className={`nav-tab ${activeTab === 'explore' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('explore')}
+                >
+                  <BookOpen size={15} /> Explore
+                </button>
+                <button
+                  type="button"
+                  className={`nav-tab ${activeTab === 'downloads' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('downloads')}
+                >
+                  <Download size={15} /> Downloads
+                </button>
+                <button
+                  type="button"
+                  className={`nav-tab ${activeTab === 'leaderboard' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('leaderboard')}
+                >
+                  <Trophy size={15} /> Prizes
+                </button>
+              </>
+            ) : (
+              (
+                [
+                  { id: 'publish', label: 'Publish', icon: BookPlus },
+                  { id: 'stats', label: 'Stats', icon: BarChart3 },
+                  { id: 'creations', label: `Our Creations (${myWorksCount})`, icon: FolderOpen },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`nav-tab ${editorTab === tab.id ? 'active' : ''}`}
+                    onClick={() => {
+                      setActiveTab('studio');
+                      setEditorTab(tab.id);
+                    }}
+                  >
+                    <Icon size={15} /> {tab.label}
+                  </button>
+                );
+              })
+            )}
           </nav>
 
           <div className="nav-actions">
@@ -585,15 +590,6 @@ export function App() {
 
             <button
               type="button"
-              className={`btn ${state.isPlusSubscriber ? 'btn-emerald' : 'btn-gold'}`}
-              onClick={() => setShowPlusModal(true)}
-            >
-              <Crown size={15} />
-              {state.isPlusSubscriber ? 'Plus Active' : '₹29/mo Plus'}
-            </button>
-
-            <button
-              type="button"
               className="btn"
               onClick={() => setShowSettingsModal(true)}
               title="Open Settings"
@@ -608,7 +604,7 @@ export function App() {
 
       {/* Main Content */}
       <main className="container" style={{ paddingTop: 24, paddingBottom: 48, flex: 1 }}>
-        {activeTab === 'explore' && (
+        {state.role === 'reader' && activeTab === 'explore' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {/* Live Monthly Pool Callout */}
             <div
@@ -674,43 +670,104 @@ export function App() {
                   <option value="newest">Sort: Newest</option>
                 </select>
 
-                <div className="chip-row">
-                  {(['all', 'manga', 'novel', 'idea'] as const).map((fmt) => (
-                    <button
-                      key={fmt}
-                      type="button"
-                      className={`chip ${formatFilter === fmt ? 'active' : ''}`}
-                      onClick={() => setFormatFilter(fmt)}
-                    >
-                      {fmt === 'all'
-                        ? 'All Formats'
-                        : fmt === 'idea'
-                        ? 'Story Ideas'
-                        : `${fmt.charAt(0).toUpperCase() + fmt.slice(1)}s`}
-                    </button>
-                  ))}
-                </div>
-              </div>
+                <div className="chip-row" ref={filterControlsRef}>
+                  {[
+                    {
+                      key: 'format' as const,
+                      label:
+                        formatFilter === 'all'
+                          ? 'Filter Format'
+                          : `Format: ${FORMAT_FILTER_LABELS[formatFilter]}`,
+                      isActive: formatFilter !== 'all',
+                      ariaLabel: 'Format options',
+                      options: (['all', 'manga', 'novel', 'idea'] as const).map((fmt) => ({
+                        value: fmt,
+                        label: FORMAT_FILTER_LABELS[fmt],
+                        selected: formatFilter === fmt,
+                        onSelect: () => {
+                          setFormatFilter(fmt);
+                          setOpenFilterMenu(null);
+                        },
+                      })),
+                    },
+                    {
+                      key: 'genre' as const,
+                      label: genreFilter === 'all' ? 'Filter Genre' : `Genre: ${genreFilter}`,
+                      isActive: genreFilter !== 'all',
+                      ariaLabel: 'Genre options',
+                      options: (['all', ...GENRES] as const).map((genre) => ({
+                        value: genre,
+                        label: genre === 'all' ? 'All Genres' : genre,
+                        selected: genreFilter === genre,
+                        onSelect: () => {
+                          setGenreFilter(genre);
+                          setOpenFilterMenu(null);
+                        },
+                      })),
+                    },
+                  ].map((menu) => {
+                    const isOpen = openFilterMenu === menu.key;
+                    return (
+                      <div key={menu.key} className="filter-dropdown">
+                        <button
+                          type="button"
+                          className={`chip ${menu.isActive || isOpen ? 'active' : ''}`}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                          aria-haspopup="listbox"
+                          aria-expanded={isOpen}
+                          onClick={() =>
+                            setOpenFilterMenu((prev) => (prev === menu.key ? null : menu.key))
+                          }
+                        >
+                          <Filter size={13} />
+                          <span>{menu.label}</span>
+                          <ChevronDown
+                            size={13}
+                            style={{
+                              transform: isOpen ? 'rotate(180deg)' : 'none',
+                              transition: 'transform 0.15s ease',
+                            }}
+                          />
+                        </button>
 
-              {/* Genre Chips */}
-              <div className="chip-row">
-                <button
-                  type="button"
-                  className={`chip ${genreFilter === 'all' ? 'active' : ''}`}
-                  onClick={() => setGenreFilter('all')}
-                >
-                  All Genres
-                </button>
-                {GENRES.map((genre) => (
-                  <button
-                    key={genre}
-                    type="button"
-                    className={`chip ${genreFilter === genre ? 'active' : ''}`}
-                    onClick={() => setGenreFilter(genre)}
-                  >
-                    {genre}
-                  </button>
-                ))}
+                        {isOpen && (
+                          <div className="filter-popover" role="listbox" aria-label={menu.ariaLabel}>
+                            {menu.options.map((opt) => (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                role="option"
+                                aria-selected={opt.selected}
+                                className={`filter-option ${opt.selected ? 'active' : ''}`}
+                                onClick={opt.onSelect}
+                              >
+                                <span>{opt.label}</span>
+                                {opt.selected && <Check size={14} />}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {(formatFilter !== 'all' || genreFilter !== 'all') && (
+                    <button
+                      type="button"
+                      className="chip"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      onClick={() => {
+                        setFormatFilter('all');
+                        setGenreFilter('all');
+                        setOpenFilterMenu(null);
+                      }}
+                      title="Clear active filters"
+                    >
+                      <X size={13} />
+                      <span>Clear</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -718,22 +775,14 @@ export function App() {
             {filteredWorks.length === 0 ? (
               <div className="card" style={{ padding: 44, textAlign: 'center', color: 'var(--text-muted)' }}>
                 {state.works.length === 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-                    <Feather size={30} color="var(--text)" />
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                    <BookOpen size={30} color="var(--text)" />
                     <div className="font-display" style={{ fontSize: '1.15rem', color: 'var(--text)', fontWeight: 700 }}>
                       No Creations Published Yet
                     </div>
                     <p style={{ margin: 0, maxWidth: 440, fontSize: '0.9rem' }}>
-                      Inkline shows only real published works. Open Writer Studio to publish the
-                      first Manga, Novel, or Story Idea!
+                      New manga, novels, and story ideas from creators will appear here soon.
                     </p>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => setActiveTab('studio')}
-                    >
-                      <Feather size={15} /> Open Writer Studio
-                    </button>
                   </div>
                 ) : (
                   'No series match those filters. Try clearing your search or genre filter.'
@@ -744,9 +793,9 @@ export function App() {
                 {filteredWorks.map((work) => {
                   const avg = getAverageRating(work);
                   const ch1 = work.chapters[0];
-                  const ch1Unlocked =
-                    state.isPlusSubscriber ||
-                    (ch1 ? Boolean(state.unlocks.viewedChapters[chapterKey(work.id, ch1.id)]) : true);
+                  const ch1Unlocked = ch1
+                    ? Boolean(state.unlocks.viewedChapters[chapterKey(work.id, ch1.id)])
+                    : true;
 
                   return (
                     <article key={work.id} className="work-card">
@@ -849,7 +898,7 @@ export function App() {
           </div>
         )}
 
-        {activeTab === 'downloads' && (
+        {state.role === 'reader' && activeTab === 'downloads' && (
           <DownloadsView
             works={state.works}
             unlocks={state.unlocks}
@@ -857,7 +906,7 @@ export function App() {
           />
         )}
 
-        {activeTab === 'leaderboard' && (
+        {state.role === 'reader' && activeTab === 'leaderboard' && (
           <LeaderboardView
             works={state.works}
             adsWatchedCount={state.adsWatchedCount}
@@ -865,8 +914,10 @@ export function App() {
           />
         )}
 
-        {activeTab === 'studio' && (
+        {state.role === 'writer' && (
           <WriterStudio
+            activeSection={editorTab}
+            onChangeSection={setEditorTab}
             creatorUid={currentUser?.uid}
             writerName={state.writerName}
             writerCountry={state.writerCountry}
@@ -934,16 +985,12 @@ export function App() {
         <ReaderModal
           work={activeReaderWork}
           initialChapterId={readerTarget?.chapterId}
-          isPlusSubscriber={state.isPlusSubscriber}
           unlocks={state.unlocks}
           userRating={state.userRatings[activeReaderWork.id]}
           comments={state.commentsByWork[activeReaderWork.id] ?? []}
-          canPostComment={
-            state.isPlusSubscriber ||
-            activeReaderWork.chapters.some((ch) =>
-              Boolean(state.unlocks.viewedChapters[chapterKey(activeReaderWork.id, ch.id)])
-            )
-          }
+          canPostComment={activeReaderWork.chapters.some((ch) =>
+            Boolean(state.unlocks.viewedChapters[chapterKey(activeReaderWork.id, ch.id)])
+          )}
           commentAuthorLabel={
             activeUsername
               ? `@${activeUsername}`
@@ -960,18 +1007,7 @@ export function App() {
         <AdGateModal
           request={adGateRequest}
           onComplete={handleCompleteAd}
-          onOpenPlus={() => setShowPlusModal(true)}
           onClose={() => setAdGateRequest(null)}
-        />
-      )}
-
-      {showPlusModal && (
-        <SubscriptionModal
-          isPlusSubscriber={state.isPlusSubscriber}
-          plusExpiresAt={state.plusExpiresAt}
-          onActivatePlus={handleActivatePlus}
-          onCancelPlus={handleCancelPlus}
-          onClose={() => setShowPlusModal(false)}
         />
       )}
 
@@ -995,8 +1031,6 @@ export function App() {
           profileUsername={activeUsername}
           writerName={state.writerName}
           writerCountry={state.writerCountry}
-          isPlusSubscriber={state.isPlusSubscriber}
-          plusExpiresAt={state.plusExpiresAt}
           purchaseHistory={state.purchaseHistory}
           currentUser={currentUser}
           onSelectRole={handleSelectRole}
@@ -1004,8 +1038,6 @@ export function App() {
           onUpdateProfile={(writerName, writerCountry) =>
             setState((prev) => ({ ...prev, writerName, writerCountry }))
           }
-          onBuyPlus={handleActivatePlus}
-          onCancelPlus={handleCancelPlus}
           onOpenAuth={(mode) => openAuth(mode ?? 'signin')}
           onResetDemo={() => {
             const fresh = resetState();

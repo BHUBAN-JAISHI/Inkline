@@ -18,6 +18,8 @@ export type SortOption = 'popularity' | 'rating' | 'newest';
 
 export type AppTab = 'explore' | 'downloads' | 'leaderboard' | 'studio';
 
+export type EditorTab = 'publish' | 'stats' | 'creations';
+
 export interface Chapter {
   id: string;
   number: number;

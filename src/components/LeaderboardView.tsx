@@ -59,8 +59,8 @@ export function LeaderboardView({
             fontSize: '0.88rem',
           }}
         >
-          No published works ranked yet. Publish a creation in Writer Studio to enter this month’s
-          rankings.
+          No published works ranked yet. Rankings update automatically as readers view and rate
+          series.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

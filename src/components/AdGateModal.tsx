@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Crown, Download, Eye, Play, Sparkles, Trophy, X } from 'lucide-react';
+import { Download, Eye, Play, Sparkles, Trophy, X } from 'lucide-react';
 import { AdGateRequest } from '../types';
 
 interface AdGateModalProps {
   request: AdGateRequest;
   onComplete: () => void;
-  onOpenPlus: () => void;
   onClose: () => void;
 }
 
 const AD_DURATION_SEC = 5;
 
-export function AdGateModal({ request, onComplete, onOpenPlus, onClose }: AdGateModalProps) {
+export function AdGateModal({ request, onComplete, onClose }: AdGateModalProps) {
   const [started, setStarted] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(AD_DURATION_SEC);
 
@@ -122,25 +121,16 @@ export function AdGateModal({ request, onComplete, onOpenPlus, onClose }: AdGate
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 10 }}>
           <button
             type="button"
             className="btn btn-primary"
-            style={{ flex: 1 }}
+            style={{ width: '100%' }}
             disabled={!isFinished}
             onClick={onComplete}
           >
             <Sparkles size={16} />{' '}
             {request.action === 'download' ? 'Save Offline Now' : 'Open Chapter'}
-          </button>
-
-          <button
-            type="button"
-            className="btn"
-            style={{ flex: 1 }}
-            onClick={onOpenPlus}
-          >
-            <Crown size={16} /> Skip Ads (₹29/mo)
           </button>
         </div>
       </div>

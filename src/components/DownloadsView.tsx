@@ -29,8 +29,7 @@ export function DownloadsView({ works, unlocks, onOpenWork }: DownloadsViewProps
           </h2>
         </div>
         <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-          Chapters saved offline after watching 1 ad (or instantly with ₹29/month Inkline Plus) can
-          be opened anytime without extra ads.
+          Chapters saved offline after watching 1 ad can be opened anytime without extra ads.
         </p>
       </div>
 

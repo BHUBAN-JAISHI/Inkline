@@ -1,22 +1,33 @@
 import { ChangeEvent, FormEvent, useState } from 'react';
 import {
+  BarChart3,
   BookPlus,
-  Feather,
+  Download,
+  Eye,
   FileText,
+  FolderOpen,
   ImagePlus,
   PlusCircle,
+  Receipt,
   Sparkles,
   Star,
   Trash2,
   Trophy,
 } from 'lucide-react';
-import { Chapter, Genre, ReadingViewMode, Work, WorkFormat } from '../types';
+import { Chapter, EditorTab, Genre, ReadingViewMode, Work, WorkFormat } from '../types';
 import { GENRES } from '../data/genres';
-import { formatNumber, getAverageRating, getViewModeLabel, VIEW_MODE_OPTIONS } from '../utils/storage';
+import {
+  formatNumber,
+  getAverageRating,
+  getViewModeLabel,
+  VIEW_MODE_OPTIONS,
+} from '../utils/storage';
 import { isCloudinaryConfigured, uploadMediaToCloudinary } from '../lib/cloudinary';
 import { CreatorTermsModal } from './CreatorTermsModal';
 
 interface WriterStudioProps {
+  activeSection: EditorTab;
+  onChangeSection: (section: EditorTab) => void;
   creatorUid?: string;
   writerName: string;
   writerCountry: string;
@@ -30,6 +41,8 @@ interface WriterStudioProps {
 }
 
 export function WriterStudio({
+  activeSection,
+  onChangeSection,
   creatorUid,
   writerName,
   writerCountry,
@@ -231,76 +244,54 @@ export function WriterStudio({
 
   const totalMyViews = myWorks.reduce((acc, w) => acc + w.views, 0);
   const totalMyDownloads = myWorks.reduce((acc, w) => acc + w.downloads, 0);
+  const totalMyAdUnlocks = totalMyViews + totalMyDownloads;
+  const ratedWorks = myWorks.filter((w) => w.ratingCount > 0);
+  const avgMyRating =
+    ratedWorks.length > 0
+      ? ratedWorks.reduce((acc, w) => acc + getAverageRating(w), 0) / ratedWorks.length
+      : 0;
+
+  const statCards = [
+    { label: 'Total Views', value: formatNumber(totalMyViews), icon: Eye },
+    { label: 'Downloads', value: formatNumber(totalMyDownloads), icon: Download },
+    { label: 'Ad Unlocks', value: formatNumber(totalMyAdUnlocks), icon: Sparkles },
+    {
+      label: 'Published / Avg Rating',
+      value: `${myWorks.length} • ${avgMyRating.toFixed(1)}★`,
+      icon: Trophy,
+    },
+  ];
+
+  const renderStatGrid = () => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+      {statCards.map((stat) => {
+        const Icon = stat.icon;
+        return (
+          <div
+            key={stat.label}
+            style={{ padding: 14, borderRadius: 'var(--radius-sm)', background: 'var(--surface-elevated)' }}
+          >
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Icon size={13} /> {stat.label}
+            </div>
+            <div className="font-display" style={{ fontSize: '1.5rem', fontWeight: 700, marginTop: 4 }}>
+              {stat.value}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      {/* Writer Header + Profile */}
-      <div
-        className="card"
-        style={{
-          padding: 22,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 18,
-          flexWrap: 'wrap',
-        }}
-      >
-        <div>
-          <span className="badge badge-idea" style={{ marginBottom: 8 }}>
-            <Feather size={13} /> WRITER STUDIO
-          </span>
-          <h2 className="font-display" style={{ margin: '0 0 6px', fontSize: '1.6rem' }}>
-            Publish Worldwide &amp; Earn Monthly Rewards
-          </h2>
-          <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.92rem' }}>
-            Upload a Manga, Novel, or Story Idea. Top 3 Popular &amp; Top 3 Rated works receive
-            private month-end payouts via official invoice.
-          </p>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: 4 }}>
-              Pen Name
-            </label>
-            <input
-              className="input"
-              style={{ width: 165 }}
-              value={writerName}
-              onChange={(e) => onUpdateProfile(e.target.value, writerCountry)}
-              placeholder="Your pen name"
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: 4 }}>
-              Country
-            </label>
-            <input
-              className="input"
-              style={{ width: 135 }}
-              value={writerCountry}
-              onChange={(e) => onUpdateProfile(writerName, e.target.value)}
-              placeholder="Country"
-            />
-          </div>
-        </div>
-      </div>
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: 22,
-          alignItems: 'start',
-        }}
-      >
-        {/* Publish Form */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+      {/* Section 1: Publish */}
+      {activeSection === 'publish' && (
         <form className="card" style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }} onSubmit={handlePublish}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <BookPlus size={20} color="var(--text)" />
             <h3 className="font-display" style={{ margin: 0, fontSize: '1.2rem' }}>
-              Upload New Manga, Novel, or Idea
+              Publish New Manga, Novel, or Idea
             </h3>
           </div>
 
@@ -314,9 +305,22 @@ export function WriterStudio({
                 color: 'var(--text)',
                 fontSize: '0.86rem',
                 fontWeight: 600,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
               }}
             >
-              {publishNotice}
+              <span>{publishNotice}</span>
+              <button
+                type="button"
+                className="btn"
+                style={{ padding: '5px 10px', fontSize: '0.8rem' }}
+                onClick={() => onChangeSection('creations')}
+              >
+                View in Our Creations →
+              </button>
             </div>
           )}
 
@@ -570,52 +574,143 @@ export function WriterStudio({
             <Sparkles size={16} /> {uploadingMedia ? 'Uploading...' : 'Publish to Inkline'}
           </button>
         </form>
+      )}
 
-        {/* My Published Works & Analytics */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div className="card" style={{ padding: 20 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-              <Trophy size={18} color="var(--gold)" />
-              <h3 className="font-display" style={{ margin: 0, fontSize: '1.15rem' }}>
-                Your Creator Stats
-              </h3>
+      {/* Section 2: Stats */}
+      {activeSection === 'stats' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="card" style={{ padding: 22 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <BarChart3 size={20} color="var(--text)" />
+                <h3 className="font-display" style={{ margin: 0, fontSize: '1.2rem' }}>
+                  Views &amp; Payout Stats
+                </h3>
+              </div>
+              <span className="badge badge-idea">
+                <Receipt size={13} /> Private Month-End Invoice
+              </span>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-              <div style={{ padding: 12, borderRadius: 'var(--radius-sm)', background: 'var(--surface-elevated)' }}>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Published</div>
-                <div className="font-display" style={{ fontSize: '1.4rem', fontWeight: 700 }}>
-                  {myWorks.length}
-                </div>
-              </div>
-              <div style={{ padding: 12, borderRadius: 'var(--radius-sm)', background: 'var(--surface-elevated)' }}>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Total Views</div>
-                <div className="font-display" style={{ fontSize: '1.4rem', fontWeight: 700 }}>
-                  {formatNumber(totalMyViews)}
-                </div>
-              </div>
-              <div style={{ padding: 12, borderRadius: 'var(--radius-sm)', background: 'var(--surface-elevated)' }}>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>Downloads</div>
-                <div className="font-display" style={{ fontSize: '1.4rem', fontWeight: 700 }}>
-                  {formatNumber(totalMyDownloads)}
-                </div>
-              </div>
-            </div>
+            {renderStatGrid()}
+
+            <p style={{ margin: '14px 0 0', fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              Top 3 Popular and Top 3 Rated creators receive 100% of monthly ad earnings privately via
+              official invoice. Exact payout figures are issued on your private invoice rather than
+              estimated on-screen.
+            </p>
           </div>
 
-          <div className="card" style={{ padding: 20 }}>
-            <h3 className="font-display" style={{ margin: '0 0 12px', fontSize: '1.15rem' }}>
-              Your Series ({myWorks.length})
+          <div className="card" style={{ padding: 22 }}>
+            <h3 className="font-display" style={{ margin: '0 0 12px', fontSize: '1.1rem' }}>
+              Performance by Creation
             </h3>
 
             {myWorks.length === 0 ? (
-              <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: 1.6 }}>
-                You haven’t published a series yet. Use the form on the left to launch your first
-                Manga, Novel, or Story Idea!
-              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
+                <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: 1.6 }}>
+                  No published creations yet. Publish a work to start tracking reader views and ad
+                  unlocks.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => onChangeSection('publish')}
+                >
+                  <BookPlus size={15} /> Go to Publish
+                </button>
+              </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {myWorks.map((work) => (
+                  <div
+                    key={work.id}
+                    style={{
+                      padding: 14,
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'var(--surface-elevated)',
+                      border: '1px solid var(--border)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 12,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 }}>
+                        <span className={`badge badge-${work.format}`}>{work.format.toUpperCase()}</span>
+                        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{work.genre}</span>
+                      </div>
+                      <div className="font-display" style={{ fontWeight: 700 }}>{work.title}</div>
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'center', fontSize: '0.86rem' }}>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Views: </span>
+                        <strong>{formatNumber(work.views)}</strong>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Downloads: </span>
+                        <strong>{formatNumber(work.downloads)}</strong>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Ad Unlocks: </span>
+                        <strong>{formatNumber(work.views + work.downloads)}</strong>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Rating: </span>
+                        <strong>{getAverageRating(work).toFixed(1)}★</strong>
+                      </div>
+                      <div>
+                        <span style={{ color: 'var(--text-muted)' }}>Payout: </span>
+                        <strong>Private Invoice</strong>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Section 3: Our Creations */}
+      {activeSection === 'creations' && (
+        <div className="card" style={{ padding: 22 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <FolderOpen size={20} color="var(--text)" />
+              <h3 className="font-display" style={{ margin: 0, fontSize: '1.2rem' }}>
+                Our Creations ({myWorks.length})
+              </h3>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onChangeSection('publish')}
+            >
+              <BookPlus size={15} /> New Creation
+            </button>
+          </div>
+
+          {myWorks.length === 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10 }}>
+              <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: 1.6 }}>
+                You haven’t published a creation yet. Everything you publish is stored here so you
+                can preview, add chapters, or delete anytime.
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => onChangeSection('publish')}
+              >
+                <BookPlus size={15} /> Publish First Creation
+              </button>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {myWorks.map((work) => (
                   <div
                     key={work.id}
                     style={{
@@ -865,10 +960,9 @@ export function WriterStudio({
                   </div>
                 ))}
               </div>
-            )}
-          </div>
+          )}
         </div>
-      </div>
+      )}
 
       <div
         className="card"
