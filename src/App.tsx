@@ -53,7 +53,7 @@ import { DownloadsView } from './components/DownloadsView';
 import { AuthModal } from './components/AuthModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ReviewQueueView } from './components/ReviewQueueView';
-import { AuthUserSummary, subscribeToAuth } from './lib/firebase';
+import { AuthUserSummary, isFirebaseConfigured, subscribeToAuth } from './lib/firebase';
 import {
   addChapterToSupabase,
   addCommentToSupabase,
@@ -530,17 +530,10 @@ export function App() {
     }
   };
 
-  const handleLockUsername = (uid: string, username: string) => {
-    setState((prev) => {
-      if (prev.usernamesByUid[uid]) return prev;
-      return {
-        ...prev,
-        profileUsername: username,
-        usernamesByUid: { ...prev.usernamesByUid, [uid]: username },
-      };
-    });
-    if (isSupabaseConfigured) {
-      syncProfileToSupabase({
+  const handleLockUsername = async (uid: string, username: string) => {
+    if (state.usernamesByUid[uid]) return;
+    if (isSupabaseConfigured && !currentUser?.isDemo) {
+      await syncProfileToSupabase({
         uid,
         username,
         displayName: currentUser?.displayName ?? state.writerName,
@@ -549,11 +542,20 @@ export function App() {
         role: state.role ?? 'reader',
         isPlusSubscriber: false,
         plusExpiresAt: null,
-      }).catch(() => undefined);
+      });
     }
+    setState((prev) => {
+      if (prev.usernamesByUid[uid]) return prev;
+      return {
+        ...prev,
+        profileUsername: username,
+        usernamesByUid: { ...prev.usernamesByUid, [uid]: username },
+      };
+    });
   };
 
   const handleDemoSignIn = (user: AuthUserSummary) => {
+    if (import.meta.env.PROD || isFirebaseConfigured) return;
     setDemoUser(user);
     setState((prev) => ({
       ...prev,

@@ -113,12 +113,12 @@ export async function fetchCatalogFromSupabase(currentUid?: string): Promise<{
       })),
   }));
 
-  const [{ data: commentRows }, { count: adCount }] = await Promise.all([
+  const [{ data: commentRows }, { data: adStatsRow }] = await Promise.all([
     supabase
       .from('comments')
       .select('id, work_id, author_label, body, created_at')
       .order('created_at', { ascending: false }),
-    supabase.from('ad_events').select('*', { count: 'exact', head: true }),
+    supabase.from('ad_stats').select('total_ads_watched').eq('id', 1).maybeSingle(),
   ]);
 
   const commentsByWork: Record<string, WorkComment[]> = {};
@@ -136,7 +136,7 @@ export async function fetchCatalogFromSupabase(currentUid?: string): Promise<{
   return {
     works,
     commentsByWork,
-    adsWatchedCount: adCount ?? 0,
+    adsWatchedCount: Number(adStatsRow?.total_ads_watched ?? 0),
   };
 }
 
@@ -151,7 +151,7 @@ export async function syncProfileToSupabase(params: {
   plusExpiresAt: string | null;
 }): Promise<void> {
   if (!supabase) return;
-  await supabase.from('profiles').upsert(
+  const { error } = await supabase.from('profiles').upsert(
     {
       uid: params.uid,
       username: params.username,
@@ -164,6 +164,12 @@ export async function syncProfileToSupabase(params: {
     },
     { onConflict: 'uid' }
   );
+  if (error) {
+    if (error.code === '23505') {
+      throw new Error('That @username is already taken. Please pick another one.');
+    }
+    throw new Error(error.message || 'Unable to save profile username.');
+  }
 }
 
 export async function fetchStaffRoleFromSupabase(uid: string): Promise<StaffRole> {

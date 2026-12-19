@@ -26,7 +26,7 @@ interface AuthModalProps {
   lockedUsername: string | null;
   usernamesByUid: Record<string, string>;
   initialMode?: 'signin' | 'signup';
-  onLockUsername: (uid: string, username: string) => void;
+  onLockUsername: (uid: string, username: string) => Promise<void> | void;
   onDemoSignIn: (user: AuthUserSummary) => void;
   onDemoSignOut: () => void;
   onClose: () => void;
@@ -50,6 +50,7 @@ export function AuthModal({
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const allowDemoFallback = !isFirebaseConfigured && !import.meta.env.PROD;
 
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
@@ -95,7 +96,7 @@ export function AuthModal({
       if (mode === 'signup') {
         const cleanUsername = normalizeUsername(usernameInput);
         const user = await signUpWithEmail(name.trim() || cleanUsername, email, password);
-        onLockUsername(user.uid, cleanUsername);
+        await onLockUsername(user.uid, cleanUsername);
         onClose();
       } else {
         const user = await signInWithEmail(email, password);
@@ -146,8 +147,12 @@ export function AuthModal({
     }
   };
 
-  const handleDemoLogin = (providerLabel: AuthUserSummary['providerLabel']) => {
+  const handleDemoLogin = async (providerLabel: AuthUserSummary['providerLabel']) => {
     setErrorMsg(null);
+    if (import.meta.env.PROD || isFirebaseConfigured) {
+      setErrorMsg('Live Firebase authentication is required in this environment.');
+      return;
+    }
     if (providerLabel === 'Email' && mode === 'signup') {
       const usernameError = validateUsername(usernameInput);
       if (usernameError) {
@@ -169,14 +174,14 @@ export function AuthModal({
     onDemoSignIn(demoUser);
 
     if (providerLabel === 'Email' && mode === 'signup') {
-      onLockUsername(uid, normalizeUsername(usernameInput));
+      await onLockUsername(uid, normalizeUsername(usernameInput));
       onClose();
     } else if (usernamesByUid[uid]) {
       onClose();
     }
   };
 
-  const handleLockStepSubmit = (e: FormEvent) => {
+  const handleLockStepSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!currentUser) return;
     setErrorMsg(null);
@@ -185,8 +190,17 @@ export function AuthModal({
       setErrorMsg(err);
       return;
     }
-    onLockUsername(currentUser.uid, normalizeUsername(usernameInput));
-    onClose();
+    setBusyProvider('lock');
+    try {
+      await onLockUsername(currentUser.uid, normalizeUsername(usernameInput));
+      onClose();
+    } catch (lockErr) {
+      setErrorMsg(
+        lockErr instanceof Error ? lockErr.message : 'Unable to lock permanent username.'
+      );
+    } finally {
+      setBusyProvider(null);
+    }
   };
 
   const needsUsernameSetup = Boolean(currentUser && !lockedUsername);
@@ -274,8 +288,8 @@ export function AuthModal({
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-              <Lock size={15} /> Confirm &amp; Lock Username
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={busyProvider !== null}>
+              <Lock size={15} /> {busyProvider === 'lock' ? 'Saving...' : 'Confirm & Lock Username'}
             </button>
           </form>
         ) : currentUser ? (
@@ -391,9 +405,9 @@ export function AuthModal({
                   <AlertCircle size={15} /> Firebase keys not configured in .env yet
                 </div>
                 <div style={{ color: 'var(--text-muted)' }}>
-                  Copy <code>.env.example</code> to <code>.env</code> and add your Firebase Web App
-                  credentials to enable live Google &amp; Gmail auth. You can also test the
-                  signed-in flow below using Demo Preview.
+                  {allowDemoFallback
+                    ? 'Copy .env.example to .env and add your Firebase Web App credentials to enable live Google & Gmail auth. Demo Preview is available in local dev.'
+                    : 'Authentication is currently unavailable because Firebase environment credentials are not configured for this build.'}
                 </div>
               </div>
             )}
@@ -440,7 +454,7 @@ export function AuthModal({
                 type="button"
                 className="btn btn-primary"
                 style={{ width: '100%' }}
-                disabled={busyProvider !== null}
+                disabled={busyProvider !== null || (!isFirebaseConfigured && !allowDemoFallback)}
                 onClick={() =>
                   isFirebaseConfigured ? handleGoogleSignIn() : handleDemoLogin('Google')
                 }
@@ -452,7 +466,9 @@ export function AuthModal({
                   ? 'Connecting Google...'
                   : isFirebaseConfigured
                   ? 'Continue with Google / Gmail'
-                  : 'Continue with Google / Gmail (Demo)'}
+                  : allowDemoFallback
+                  ? 'Continue with Google / Gmail (Demo)'
+                  : 'Google / Gmail Unavailable'}
               </button>
             </div>
 
@@ -609,7 +625,7 @@ export function AuthModal({
                 type="submit"
                 className="btn btn-primary"
                 style={{ width: '100%', marginTop: 4 }}
-                disabled={busyProvider !== null}
+                disabled={busyProvider !== null || (!isFirebaseConfigured && !allowDemoFallback)}
               >
                 <Mail size={15} />
                 {busyProvider === 'email'

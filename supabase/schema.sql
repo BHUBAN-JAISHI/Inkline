@@ -518,6 +518,38 @@ create table if not exists public.ad_events (
 create index if not exists idx_ad_events_month on public.ad_events(billing_month);
 create index if not exists idx_ad_events_work_id on public.ad_events(work_id);
 
+-- Public aggregate ad count (exposes total ads watched without revealing user_uid or revenue_inr)
+create table if not exists public.ad_stats (
+  id integer primary key default 1 check (id = 1),
+  total_ads_watched bigint not null default 0
+);
+
+insert into public.ad_stats (id, total_ads_watched)
+values (1, coalesce((select count(*) from public.ad_events), 0))
+on conflict (id) do nothing;
+
+create or replace function public.sync_ad_stats_counter()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.ad_stats (id, total_ads_watched)
+  values (1, 1)
+  on conflict (id) do update
+  set total_ads_watched = public.ad_stats.total_ads_watched + 1;
+  return new;
+end;
+$$;
+
+revoke execute on function public.sync_ad_stats_counter() from public, anon, authenticated;
+
+drop trigger if exists trg_sync_ad_stats_counter on public.ad_events;
+create trigger trg_sync_ad_stats_counter
+  after insert on public.ad_events
+  for each row execute function public.sync_ad_stats_counter();
+
 -- 10. Purchase & Unlock History
 create table if not exists public.purchases (
   id text primary key,
@@ -598,11 +630,13 @@ alter table public.comments enable row level security;
 alter table public.ratings enable row level security;
 alter table public.chapter_unlocks enable row level security;
 alter table public.ad_events enable row level security;
+alter table public.ad_stats enable row level security;
 alter table public.purchases enable row level security;
 alter table public.terms_acceptances enable row level security;
 
 -- Drop older policies safely before recreating
 drop policy if exists "Public read profiles" on public.profiles;
+drop policy if exists "Users read own profile" on public.profiles;
 drop policy if exists "Public read works" on public.works;
 drop policy if exists "Anon read approved works" on public.works;
 drop policy if exists "Authenticated read approved own or moderated works" on public.works;
@@ -621,6 +655,8 @@ drop policy if exists "Moderators and creators read moderation logs" on public.m
 drop policy if exists "Moderators insert moderation logs" on public.moderation_logs;
 drop policy if exists "Public read comments" on public.comments;
 drop policy if exists "Public read ad_events" on public.ad_events;
+drop policy if exists "Moderators and owners read ad events" on public.ad_events;
+drop policy if exists "Public read ad_stats" on public.ad_stats;
 drop policy if exists "Users insert own profile" on public.profiles;
 drop policy if exists "Users update own profile" on public.profiles;
 drop policy if exists "Users insert own comments" on public.comments;
@@ -636,18 +672,19 @@ drop policy if exists "Users insert own purchases" on public.purchases;
 drop policy if exists "Users read own terms acceptances" on public.terms_acceptances;
 drop policy if exists "Creators log terms acceptance" on public.terms_acceptances;
 
--- Profiles
-create policy "Public read profiles" on public.profiles
-  for select to anon, authenticated using (true);
+-- Profiles (owner-only read protects admin/moderator UIDs and user info)
+create policy "Users read own profile" on public.profiles
+  for select to authenticated
+  using (((select auth.jwt()) ->> 'sub') = uid);
 
 create policy "Users insert own profile" on public.profiles
   for insert to authenticated
-  with check ((select auth.jwt() ->> 'sub') = uid);
+  with check (((select auth.jwt()) ->> 'sub') = uid);
 
 create policy "Users update own profile" on public.profiles
   for update to authenticated
-  using ((select auth.jwt() ->> 'sub') = uid)
-  with check ((select auth.jwt() ->> 'sub') = uid);
+  using (((select auth.jwt()) ->> 'sub') = uid)
+  with check (((select auth.jwt()) ->> 'sub') = uid);
 
 -- Works (public readers see approved works only; creators see own; 2-5 team moderators see all)
 create policy "Anon read approved works" on public.works
@@ -807,13 +844,17 @@ create policy "Users insert own unlocks" on public.chapter_unlocks
   for insert to authenticated
   with check ((select auth.jwt() ->> 'sub') = user_uid);
 
--- Ad events (public count via Leaderboard remains accessible; direct row creation requires auth)
-create policy "Public read ad_events" on public.ad_events
-  for select to anon, authenticated using (true);
+-- Ad events (rows & revenue private to owner/moderators; aggregate count exposed via ad_stats)
+create policy "Moderators and owners read ad events" on public.ad_events
+  for select to authenticated
+  using (((select auth.jwt()) ->> 'sub') = user_uid or (select public.is_moderator()));
 
 create policy "Authenticated insert ad events" on public.ad_events
   for insert to authenticated
-  with check ((select auth.jwt()) is not null);
+  with check (((select auth.jwt()) ->> 'sub') = user_uid);
+
+create policy "Public read ad_stats" on public.ad_stats
+  for select to anon, authenticated using (true);
 
 -- Purchases
 create policy "Users read own purchases" on public.purchases
