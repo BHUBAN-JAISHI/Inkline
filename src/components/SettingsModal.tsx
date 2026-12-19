@@ -10,11 +10,12 @@ import {
   Receipt,
   RotateCcw,
   Settings,
+  ShieldCheck,
   Sun,
   User,
   X,
 } from 'lucide-react';
-import { PurchaseRecord, UserRole } from '../types';
+import { PurchaseRecord, StaffRole, UserRole } from '../types';
 import { AuthUserSummary } from '../lib/firebase';
 
 interface SettingsModalProps {
@@ -25,6 +26,10 @@ interface SettingsModalProps {
   writerCountry: string;
   purchaseHistory: PurchaseRecord[];
   currentUser: AuthUserSummary | null;
+  staffRole: StaffRole;
+  isSupabaseConfigured: boolean;
+  demoReviewerMode: boolean;
+  onToggleDemoReviewerMode: (enabled: boolean) => void;
   onSelectRole: (role: UserRole) => void;
   onChangeTheme: (theme: 'light' | 'dark') => void;
   onUpdateProfile: (name: string, country: string) => void;
@@ -41,6 +46,10 @@ export function SettingsModal({
   writerCountry,
   purchaseHistory,
   currentUser,
+  staffRole,
+  isSupabaseConfigured,
+  demoReviewerMode,
+  onToggleDemoReviewerMode,
   onSelectRole,
   onChangeTheme,
   onUpdateProfile,
@@ -313,6 +322,41 @@ export function SettingsModal({
                   <Feather size={16} /> Writer (Editor)
                 </button>
               </div>
+            </div>
+
+            <div>
+              <div className="font-display" style={{ fontWeight: 700, marginBottom: 8 }}>
+                Team Verification Access (2–5 Reviewers)
+              </div>
+              {isSupabaseConfigured ? (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--border)',
+                    fontSize: '0.82rem',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  <ShieldCheck size={14} style={{ verticalAlign: 'text-bottom', marginRight: 6 }} />
+                  {staffRole === 'moderator' || staffRole === 'admin'
+                    ? `Active Team Role: ${staffRole.toUpperCase()} (Review Queue enabled in Editor mode).`
+                    : 'Standard Creator/Reader account. Only platform-assigned team moderators can access the Review Queue.'}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={`btn ${demoReviewerMode ? 'btn-primary' : ''}`}
+                  style={{ width: '100%' }}
+                  onClick={() => onToggleDemoReviewerMode(!demoReviewerMode)}
+                >
+                  <ShieldCheck size={16} />
+                  {demoReviewerMode
+                    ? 'Team Reviewer Preview: ON (Open Writer Mode)'
+                    : 'Enable Team Reviewer Preview (Local Demo)'}
+                </button>
+              )}
             </div>
 
             <div>

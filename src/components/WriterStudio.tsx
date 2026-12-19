@@ -14,7 +14,16 @@ import {
   Trash2,
   Trophy,
 } from 'lucide-react';
-import { Chapter, EditorTab, Genre, ReadingViewMode, Work, WorkFormat } from '../types';
+import {
+  Chapter,
+  EditorTab,
+  Genre,
+  ModerationStatus,
+  PageFingerprint,
+  ReadingViewMode,
+  Work,
+  WorkFormat,
+} from '../types';
 import { GENRES } from '../data/genres';
 import {
   formatNumber,
@@ -22,8 +31,44 @@ import {
   getViewModeLabel,
   VIEW_MODE_OPTIONS,
 } from '../utils/storage';
-import { isCloudinaryConfigured, uploadMediaToCloudinary } from '../lib/cloudinary';
+import { isCloudinaryConfigured, uploadMediaWithFingerprint } from '../lib/cloudinary';
 import { CreatorTermsModal } from './CreatorTermsModal';
+
+const MODERATION_STATUS_LABELS: Record<ModerationStatus, string> = {
+  pending_review: 'Pending Review',
+  approved: 'Approved • Live',
+  changes_requested: 'Changes Requested',
+  rejected: 'Rejected',
+};
+
+function findLocalDuplicateWarning(
+  works: Work[],
+  fingerprints: PageFingerprint[],
+  excludeWorkId?: string
+): string | undefined {
+  if (fingerprints.length === 0) return undefined;
+  const shaSet = new Set(fingerprints.map((f) => f.sha256));
+  const dhashSet = new Set(
+    fingerprints.map((f) => f.dhash).filter((v): v is string => Boolean(v))
+  );
+
+  for (const w of works) {
+    if (excludeWorkId && w.id === excludeWorkId) continue;
+    const workFps = [
+      ...(w.pageFingerprints ?? []),
+      ...w.chapters.flatMap((c) => c.pageFingerprints ?? []),
+    ];
+    for (const fp of workFps) {
+      if (shaSet.has(fp.sha256)) {
+        return `Exact file match detected with "${w.title}"`;
+      }
+      if (fp.dhash && dhashSet.has(fp.dhash)) {
+        return `Visual similarity detected with "${w.title}"`;
+      }
+    }
+  }
+  return undefined;
+}
 
 interface WriterStudioProps {
   activeSection: EditorTab;
@@ -62,7 +107,10 @@ export function WriterStudio({
   const [chapterTitle, setChapterTitle] = useState('Chapter 1: Pilot');
   const [chapterText, setChapterText] = useState('');
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [coverFingerprint, setCoverFingerprint] = useState<PageFingerprint | null>(null);
   const [mangaPages, setMangaPages] = useState<string[]>([]);
+  const [mangaPageFingerprints, setMangaPageFingerprints] = useState<PageFingerprint[]>([]);
+  const [ownershipProof, setOwnershipProof] = useState('');
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [agreedToPublishTerms, setAgreedToPublishTerms] = useState(false);
@@ -73,6 +121,7 @@ export function WriterStudio({
   const [nextChapterTitle, setNextChapterTitle] = useState('');
   const [nextChapterText, setNextChapterText] = useState('');
   const [nextMangaPages, setNextMangaPages] = useState<string[]>([]);
+  const [nextMangaPageFingerprints, setNextMangaPageFingerprints] = useState<PageFingerprint[]>([]);
   const [agreedToChapterTerms, setAgreedToChapterTerms] = useState(false);
   const [confirmDeleteWorkId, setConfirmDeleteWorkId] = useState<string | null>(null);
   const [termsModalTarget, setTermsModalTarget] = useState<
@@ -87,8 +136,9 @@ export function WriterStudio({
     setUploadError(null);
     setUploadingMedia(true);
     try {
-      const url = await uploadMediaToCloudinary(file, 'covers', creatorUid ?? 'creator');
-      setCoverPreview(url);
+      const result = await uploadMediaWithFingerprint(file, 'covers', creatorUid ?? 'creator');
+      setCoverPreview(result.url);
+      setCoverFingerprint(result.fingerprint);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Cover upload failed.');
     } finally {
@@ -102,15 +152,19 @@ export function WriterStudio({
     setUploadError(null);
     setUploadingMedia(true);
     try {
-      const urls = await Promise.all(
+      const results = await Promise.all(
         Array.from(files).map((file) =>
-          uploadMediaToCloudinary(file, 'chapters', creatorUid ?? 'creator')
+          uploadMediaWithFingerprint(file, 'chapters', creatorUid ?? 'creator')
         )
       );
+      const urls = results.map((r) => r.url);
+      const fingerprints = results.map((r) => r.fingerprint);
       if (isNextChapter) {
         setNextMangaPages(urls);
+        setNextMangaPageFingerprints(fingerprints);
       } else {
         setMangaPages(urls);
+        setMangaPageFingerprints(fingerprints);
       }
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Page upload failed.');
@@ -130,11 +184,19 @@ export function WriterStudio({
       return;
     }
 
+    const allFingerprints = [
+      ...(coverFingerprint ? [coverFingerprint] : []),
+      ...mangaPageFingerprints,
+    ];
+    const duplicateWarning = findLocalDuplicateWarning(works, allFingerprints);
+
     const firstChapter: Chapter = {
       id: `ch-${Date.now()}`,
       number: 1,
       title: chapterTitle.trim() || 'Chapter 1',
       createdAt: new Date().toISOString(),
+      moderationStatus: 'pending_review',
+      pageFingerprints: mangaPageFingerprints,
       ...(format === 'manga'
         ? { pages: mangaPages }
         : { content: chapterText.trim() }),
@@ -155,6 +217,10 @@ export function WriterStudio({
       ratingCount: 0,
       createdAt: new Date().toISOString(),
       recommendedViewMode,
+      moderationStatus: 'pending_review',
+      ownershipProof: ownershipProof.trim() || undefined,
+      duplicateWarning,
+      pageFingerprints: coverFingerprint ? [coverFingerprint] : [],
       chapters: [firstChapter],
       isUserCreated: true,
     };
@@ -165,10 +231,15 @@ export function WriterStudio({
     setChapterTitle('Chapter 1: Pilot');
     setChapterText('');
     setCoverPreview(null);
+    setCoverFingerprint(null);
     setMangaPages([]);
+    setMangaPageFingerprints([]);
+    setOwnershipProof('');
     setUploadError(null);
     setAgreedToPublishTerms(false);
-    setPublishNotice(`Published "${newWork.title}"! Readers can now discover, rate, and download it.`);
+    setPublishNotice(
+      `Submitted "${newWork.title}" for team review! Our 2–5 member verification team will check copyright, ownership, and NSFW rules before publishing it to Explore.`
+    );
   };
 
   const handlePublish = (e: FormEvent) => {
@@ -208,6 +279,8 @@ export function WriterStudio({
       number: nextNum,
       title: nextChapterTitle.trim(),
       createdAt: new Date().toISOString(),
+      moderationStatus: 'pending_review',
+      pageFingerprints: nextMangaPageFingerprints,
       ...(target.format === 'manga'
         ? { pages: nextMangaPages }
         : { content: nextChapterText.trim() }),
@@ -218,6 +291,7 @@ export function WriterStudio({
     setNextChapterTitle('');
     setNextChapterText('');
     setNextMangaPages([]);
+    setNextMangaPageFingerprints([]);
     setUploadError(null);
     setAgreedToChapterTerms(false);
   };
@@ -517,6 +591,18 @@ export function WriterStudio({
             </div>
           )}
 
+          <div>
+            <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 5 }}>
+              Creator Proof / Social or WIP Link (optional — speeds up verification)
+            </label>
+            <input
+              className="input"
+              value={ownershipProof}
+              onChange={(e) => setOwnershipProof(e.target.value)}
+              placeholder="e.g., https://instagram.com/yourhandle or portfolio / WIP link"
+            />
+          </div>
+
           <div
             style={{
               padding: '10px 12px',
@@ -544,7 +630,8 @@ export function WriterStudio({
               }}
             />
             <label htmlFor="publish-terms-check" style={{ cursor: 'pointer', lineHeight: 1.45 }}>
-              I confirm this is original work and agree to the{' '}
+              I confirm this is my own original non-NSFW work, accept 100% legal responsibility for
+              any copyright claims (team approval is screening only), and agree to the{' '}
               <button
                 type="button"
                 onClick={(ev) => {
@@ -571,7 +658,7 @@ export function WriterStudio({
             style={{ marginTop: 4 }}
             disabled={uploadingMedia}
           >
-            <Sparkles size={16} /> {uploadingMedia ? 'Uploading...' : 'Publish to Inkline'}
+            <Sparkles size={16} /> {uploadingMedia ? 'Optimizing & Uploading...' : 'Submit for Team Review'}
           </button>
         </form>
       )}
@@ -722,8 +809,11 @@ export function WriterStudio({
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
                       <div>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 }}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 }}>
                           <span className={`badge badge-${work.format}`}>{work.format.toUpperCase()}</span>
+                          <span className="badge badge-idea">
+                            {MODERATION_STATUS_LABELS[work.moderationStatus ?? 'approved']}
+                          </span>
                           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{work.genre}</span>
                         </div>
                         <div className="font-display" style={{ fontWeight: 700 }}>{work.title}</div>
@@ -734,6 +824,11 @@ export function WriterStudio({
                           {work.recommendedViewMode &&
                             ` • View: ${getViewModeLabel(work.recommendedViewMode)}`}
                         </div>
+                        {work.rejectionReason && (
+                          <div style={{ fontSize: '0.8rem', color: 'var(--text)', marginTop: 4 }}>
+                            <strong>Reviewer Note:</strong> {work.rejectionReason}
+                          </div>
+                        )}
                       </div>
 
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

@@ -18,7 +18,20 @@ export type SortOption = 'popularity' | 'rating' | 'newest';
 
 export type AppTab = 'explore' | 'downloads' | 'leaderboard' | 'studio';
 
-export type EditorTab = 'publish' | 'stats' | 'creations';
+export type EditorTab = 'publish' | 'stats' | 'creations' | 'review';
+
+export type ModerationStatus =
+  | 'pending_review'
+  | 'approved'
+  | 'rejected'
+  | 'changes_requested';
+
+export type StaffRole = 'user' | 'moderator' | 'admin';
+
+export interface PageFingerprint {
+  sha256: string;
+  dhash?: string;
+}
 
 export interface Chapter {
   id: string;
@@ -29,6 +42,9 @@ export interface Chapter {
   /** Text content for novel / story idea chapters */
   content?: string;
   createdAt: string;
+  moderationStatus?: ModerationStatus;
+  pageFingerprints?: PageFingerprint[];
+  rejectionReason?: string | null;
 }
 
 export interface Work {
@@ -48,6 +64,14 @@ export interface Work {
   chapters: Chapter[];
   recommendedViewMode?: ReadingViewMode;
   isUserCreated?: boolean;
+  moderationStatus?: ModerationStatus;
+  ownershipProof?: string;
+  duplicateWarning?: string;
+  pageFingerprints?: PageFingerprint[];
+  claimedBy?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  rejectionReason?: string | null;
 }
 
 export interface AdUnlockRecord {

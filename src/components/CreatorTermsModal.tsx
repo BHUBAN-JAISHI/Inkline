@@ -52,8 +52,28 @@ export function CreatorTermsModal({
               INKLINE CREATOR PUBLISHING TERMS AND CONDITIONS
             </h2>
             <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-              Last Updated: November 30, 2026
+              Last Updated: December 19, 2026
             </div>
+          </div>
+
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: 'var(--radius-sm)',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--border-strong)',
+              fontSize: '0.86rem',
+              lineHeight: 1.55,
+            }}
+          >
+            <strong>Zero-Tolerance Copy &amp; Creator Liability Notice:</strong> Inkline does not
+            support, endorse, or allow stolen, copied, or NSFW uploads. While our moderation team
+            screens submissions before publishing,{' '}
+            <strong>
+              team approval does NOT mean Inkline certifies ownership or shares legal responsibility
+            </strong>
+            . If any third party files a copyright claim or lawsuit over your upload,{' '}
+            <strong>all legal fault and liability belong strictly to you, the creator</strong>.
           </div>
 
           <p style={{ margin: 0 }}>
@@ -143,9 +163,30 @@ export function CreatorTermsModal({
                 extreme graphic violence, harassment, or spam.
               </li>
               <li>
-                <strong>Enforcement:</strong> Inkline reserves the right to remove any content that
-                violates these rules and to withhold revenue generated from infringing or fraudulent
-                uploads.
+                <strong>Enforcement:</strong> Inkline reserves the right to reject or remove any
+                content that violates these rules and to withhold revenue generated from infringing,
+                NSFW, or fraudulent uploads.
+              </li>
+              <li>
+                <strong>Team Verification Is Screening Only (Not Legal Clearance):</strong> Before
+                going live, uploads may be reviewed by Inkline&apos;s moderation team (2–5 reviewers)
+                for copyright flags, valid format, and NSFW content. However,{' '}
+                <strong>
+                  team approval does NOT confirm legal ownership, transfer liability to Inkline, or
+                  mean Inkline claims or guarantees your rights to the work
+                </strong>
+                . We do not support copied or stolen content under any circumstances.
+              </li>
+              <li>
+                <strong>Sole Creator Fault &amp; Legal Indemnification:</strong> You accept 100%
+                personal, legal, and financial responsibility for everything you upload. If the true
+                copyright owner or any third party sues or files a claim against Inkline for
+                publishing your submission—even after moderation approval—
+                <strong>
+                  it is solely the fault and liability of the creator who published it
+                </strong>
+                , and you agree to defend, indemnify, and hold harmless Inkline and its review team
+                from all claims, damages, and legal costs.
               </li>
             </ul>
           </section>
@@ -336,6 +377,12 @@ export function CreatorTermsModal({
                 public platform makes those concepts visible to other users. While Inkline prohibits
                 direct copying, abstract ideas and general plot tropes cannot be fully protected by
                 copyright law; share concepts with this understanding.
+              </li>
+              <li>
+                <strong>No Platform Liability for Creator Uploads:</strong> Inkline acts strictly as a
+                publishing host and preliminary screening platform. Moderation approval does not waive
+                your warranty of originality or make Inkline liable for copyright infringement,
+                misrepresentation, or legal disputes arising from creator submissions.
               </li>
             </ul>
           </section>

@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Search,
   Settings,
+  ShieldCheck,
   Star,
   Trophy,
   User,
@@ -27,6 +28,7 @@ import {
   Genre,
   InklineState,
   SortOption,
+  StaffRole,
   UserRole,
   Work,
   WorkFormat,
@@ -50,6 +52,7 @@ import { LeaderboardView } from './components/LeaderboardView';
 import { DownloadsView } from './components/DownloadsView';
 import { AuthModal } from './components/AuthModal';
 import { SettingsModal } from './components/SettingsModal';
+import { ReviewQueueView } from './components/ReviewQueueView';
 import { AuthUserSummary, subscribeToAuth } from './lib/firebase';
 import {
   addChapterToSupabase,
@@ -57,9 +60,12 @@ import {
   deleteChapterFromSupabase,
   deleteWorkFromSupabase,
   fetchCatalogFromSupabase,
+  fetchStaffRoleFromSupabase,
   isSupabaseConfigured,
   publishWorkToSupabase,
   recordUnlockToSupabase,
+  reviewWorkInSupabase,
+  subscribeToCatalogRealtime,
   syncProfileToSupabase,
   upsertRatingToSupabase,
 } from './lib/supabase';
@@ -98,10 +104,15 @@ export function App() {
   // Firebase Auth & optional Demo Auth fallback
   const [firebaseUser, setFirebaseUser] = useState<AuthUserSummary | null>(null);
   const [demoUser, setDemoUser] = useState<AuthUserSummary | null>(null);
+  const [staffRole, setStaffRole] = useState<StaffRole>('user');
+  const [demoReviewerMode, setDemoReviewerMode] = useState(false);
   const currentUser = firebaseUser ?? demoUser;
   const activeUsername = currentUser
     ? state.usernamesByUid[currentUser.uid] ?? null
     : state.profileUsername;
+  const isReviewer = isSupabaseConfigured
+    ? staffRole === 'moderator' || staffRole === 'admin'
+    : demoReviewerMode;
 
   useEffect(() => {
     if (!openFilterMenu) return;
@@ -152,17 +163,31 @@ export function App() {
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     let cancelled = false;
-    fetchCatalogFromSupabase(currentUser?.uid).then((remote) => {
-      if (cancelled || !remote) return;
-      setState((prev) => ({
-        ...prev,
-        works: remote.works,
-        commentsByWork: remote.commentsByWork,
-        adsWatchedCount: remote.adsWatchedCount,
-      }));
-    });
+    const syncRemoteCatalog = () => {
+      fetchCatalogFromSupabase(currentUser?.uid).then((remote) => {
+        if (cancelled || !remote) return;
+        setState((prev) => ({
+          ...prev,
+          works: remote.works,
+          commentsByWork: remote.commentsByWork,
+          adsWatchedCount: remote.adsWatchedCount,
+        }));
+      });
+    };
+
+    syncRemoteCatalog();
+    if (currentUser?.uid) {
+      fetchStaffRoleFromSupabase(currentUser.uid).then((role) => {
+        if (!cancelled) setStaffRole(role);
+      });
+    } else {
+      setStaffRole('user');
+    }
+
+    const unsubscribeRealtime = subscribeToCatalogRealtime(syncRemoteCatalog);
     return () => {
       cancelled = true;
+      unsubscribeRealtime();
     };
   }, [currentUser?.uid]);
 
@@ -174,9 +199,14 @@ export function App() {
     }
   }, [state.theme]);
 
+  const approvedWorks = useMemo(
+    () => state.works.filter((w) => (w.moderationStatus ?? 'approved') === 'approved'),
+    [state.works]
+  );
+
   const filteredWorks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = state.works.filter((w) => {
+    const list = approvedWorks.filter((w) => {
       if (formatFilter !== 'all' && w.format !== formatFilter) return false;
       if (genreFilter !== 'all' && w.genre !== genreFilter) return false;
       if (!q) return true;
@@ -193,7 +223,7 @@ export function App() {
       if (sortBy === 'rating') return getWeightedRating(b) - getWeightedRating(a);
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [state.works, searchQuery, formatFilter, genreFilter, sortBy]);
+  }, [approvedWorks, searchQuery, formatFilter, genreFilter, sortBy]);
 
   const activeReaderWork = useMemo(
     () => (readerTarget ? state.works.find((w) => w.id === readerTarget.workId) ?? null : null),
@@ -204,6 +234,77 @@ export function App() {
     () => state.works.filter((w) => w.isUserCreated).length,
     [state.works]
   );
+
+  const pendingReviewCount = useMemo(
+    () => state.works.filter((w) => (w.moderationStatus ?? 'approved') === 'pending_review').length,
+    [state.works]
+  );
+
+  const handleClaimWorkForReview = async (workId: string) => {
+    const reviewerUid = currentUser?.uid ?? 'local-reviewer';
+    if (isSupabaseConfigured) {
+      await reviewWorkInSupabase({ workId, action: 'claim' });
+    }
+    setState((prev) => ({
+      ...prev,
+      works: prev.works.map((w) => (w.id === workId ? { ...w, claimedBy: reviewerUid } : w)),
+    }));
+  };
+
+  const handleReleaseWorkReview = async (workId: string) => {
+    if (isSupabaseConfigured) {
+      await reviewWorkInSupabase({ workId, action: 'release' });
+    }
+    setState((prev) => ({
+      ...prev,
+      works: prev.works.map((w) => (w.id === workId ? { ...w, claimedBy: null } : w)),
+    }));
+  };
+
+  const handleModerateWork = async (params: {
+    workId: string;
+    decision: 'approved' | 'rejected' | 'changes_requested';
+    reason?: string;
+    copyrightChecked: boolean;
+    ownershipChecked: boolean;
+    nsfwChecked: boolean;
+  }) => {
+    const reviewerUid = currentUser?.uid ?? 'local-reviewer';
+    if (isSupabaseConfigured) {
+      await reviewWorkInSupabase({
+        workId: params.workId,
+        action: params.decision,
+        reason: params.reason,
+        copyrightChecked: params.copyrightChecked,
+        ownershipChecked: params.ownershipChecked,
+        nsfwChecked: params.nsfwChecked,
+      });
+    }
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      works: prev.works.map((w) => {
+        if (w.id !== params.workId) return w;
+        return {
+          ...w,
+          moderationStatus: params.decision,
+          claimedBy: null,
+          reviewedBy: reviewerUid,
+          reviewedAt: now,
+          rejectionReason: params.decision === 'approved' ? null : params.reason ?? null,
+          chapters: w.chapters.map((ch) =>
+            (ch.moderationStatus ?? 'pending_review') === 'pending_review'
+              ? {
+                  ...ch,
+                  moderationStatus: params.decision,
+                  rejectionReason: params.decision === 'approved' ? null : params.reason ?? null,
+                }
+              : ch
+          ),
+        };
+      }),
+    }));
+  };
 
   const handleSelectRole = (role: UserRole) => {
     setState((prev) => ({ ...prev, role }));
@@ -548,6 +649,9 @@ export function App() {
                   { id: 'publish', label: 'Publish', icon: BookPlus },
                   { id: 'stats', label: 'Stats', icon: BarChart3 },
                   { id: 'creations', label: `Our Creations (${myWorksCount})`, icon: FolderOpen },
+                  ...(isReviewer
+                    ? [{ id: 'review' as const, label: `Review (${pendingReviewCount})`, icon: ShieldCheck }]
+                    : []),
                 ] as const
               ).map((tab) => {
                 const Icon = tab.icon;
@@ -739,7 +843,7 @@ export function App() {
             {/* Catalog Grid */}
             {filteredWorks.length === 0 ? (
               <div className="card" style={{ padding: 44, textAlign: 'center', color: 'var(--text-muted)' }}>
-                {state.works.length === 0 ? (
+                {approvedWorks.length === 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
                     <BookOpen size={30} color="var(--text)" />
                     <div className="font-display" style={{ fontSize: '1.15rem', color: 'var(--text)', fontWeight: 700 }}>
@@ -865,7 +969,7 @@ export function App() {
 
         {state.role === 'reader' && activeTab === 'downloads' && (
           <DownloadsView
-            works={state.works}
+            works={approvedWorks}
             unlocks={state.unlocks}
             onOpenWork={(work, chapter) => handleOpenWork(work, chapter)}
           />
@@ -873,13 +977,24 @@ export function App() {
 
         {state.role === 'reader' && activeTab === 'leaderboard' && (
           <LeaderboardView
-            works={state.works}
+            works={approvedWorks}
             adsWatchedCount={state.adsWatchedCount}
             onOpenWork={(work) => handleOpenWork(work)}
           />
         )}
 
-        {state.role === 'writer' && (
+        {state.role === 'writer' && editorTab === 'review' && isReviewer && (
+          <ReviewQueueView
+            reviewerUid={currentUser?.uid ?? 'local-reviewer'}
+            works={state.works}
+            onOpenWork={(work) => handleOpenWork(work)}
+            onClaimWork={handleClaimWorkForReview}
+            onReleaseWork={handleReleaseWorkReview}
+            onModerateWork={handleModerateWork}
+          />
+        )}
+
+        {state.role === 'writer' && editorTab !== 'review' && (
           <WriterStudio
             activeSection={editorTab}
             onChangeSection={setEditorTab}
@@ -950,6 +1065,7 @@ export function App() {
         <ReaderModal
           work={activeReaderWork}
           initialChapterId={readerTarget?.chapterId}
+          isPreviewMode={state.role === 'writer'}
           unlocks={state.unlocks}
           userRating={state.userRatings[activeReaderWork.id]}
           comments={state.commentsByWork[activeReaderWork.id] ?? []}
@@ -998,6 +1114,15 @@ export function App() {
           writerCountry={state.writerCountry}
           purchaseHistory={state.purchaseHistory}
           currentUser={currentUser}
+          staffRole={staffRole}
+          isSupabaseConfigured={isSupabaseConfigured}
+          demoReviewerMode={demoReviewerMode}
+          onToggleDemoReviewerMode={(enabled) => {
+            setDemoReviewerMode(enabled);
+            if (!enabled && editorTab === 'review') {
+              setEditorTab('publish');
+            }
+          }}
           onSelectRole={handleSelectRole}
           onChangeTheme={(theme) => setState((prev) => ({ ...prev, theme }))}
           onUpdateProfile={(writerName, writerCountry) =>

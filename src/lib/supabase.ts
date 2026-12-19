@@ -2,13 +2,16 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { getCurrentFirebaseIdToken } from './firebase';
 import {
   Chapter,
+  Genre,
+  ModerationStatus,
+  PageFingerprint,
   PurchaseRecord,
   ReadingViewMode,
+  StaffRole,
   UserRole,
   Work,
   WorkComment,
   WorkFormat,
-  Genre,
 } from '../types';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL?.trim() ?? '';
@@ -33,6 +36,13 @@ interface DbWorkRow {
   synopsis: string;
   cover_url: string;
   recommended_view_mode: ReadingViewMode;
+  moderation_status?: ModerationStatus;
+  ownership_proof?: string | null;
+  duplicate_warning?: string | null;
+  claimed_by?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  rejection_reason?: string | null;
   views: number;
   downloads: number;
   rating_sum: number;
@@ -44,6 +54,8 @@ interface DbWorkRow {
     title: string;
     pages: string[] | null;
     content: string | null;
+    moderation_status?: ModerationStatus;
+    rejection_reason?: string | null;
     created_at: string;
   }>;
 }
@@ -58,7 +70,7 @@ export async function fetchCatalogFromSupabase(currentUid?: string): Promise<{
   const { data: workRows, error: workError } = await supabase
     .from('works')
     .select(
-      'id, author_uid, title, author_name, author_country, format, genre, synopsis, cover_url, recommended_view_mode, views, downloads, rating_sum, rating_count, created_at, chapters(id, chapter_number, title, pages, content, created_at)'
+      'id, author_uid, title, author_name, author_country, format, genre, synopsis, cover_url, recommended_view_mode, moderation_status, ownership_proof, duplicate_warning, claimed_by, reviewed_by, reviewed_at, rejection_reason, views, downloads, rating_sum, rating_count, created_at, chapters(id, chapter_number, title, pages, content, moderation_status, rejection_reason, created_at)'
     )
     .order('created_at', { ascending: false });
 
@@ -74,6 +86,13 @@ export async function fetchCatalogFromSupabase(currentUid?: string): Promise<{
     synopsis: row.synopsis,
     coverUrl: row.cover_url,
     recommendedViewMode: row.recommended_view_mode,
+    moderationStatus: row.moderation_status ?? 'approved',
+    ownershipProof: row.ownership_proof ?? undefined,
+    duplicateWarning: row.duplicate_warning ?? undefined,
+    claimedBy: row.claimed_by ?? null,
+    reviewedBy: row.reviewed_by ?? null,
+    reviewedAt: row.reviewed_at ?? null,
+    rejectionReason: row.rejection_reason ?? null,
     views: Number(row.views || 0),
     downloads: Number(row.downloads || 0),
     ratingSum: Number(row.rating_sum || 0),
@@ -88,6 +107,8 @@ export async function fetchCatalogFromSupabase(currentUid?: string): Promise<{
         title: ch.title,
         pages: ch.pages ?? undefined,
         content: ch.content ?? undefined,
+        moderationStatus: ch.moderation_status ?? 'approved',
+        rejectionReason: ch.rejection_reason ?? null,
         createdAt: ch.created_at,
       })),
   }));
@@ -145,8 +166,62 @@ export async function syncProfileToSupabase(params: {
   );
 }
 
+export async function fetchStaffRoleFromSupabase(uid: string): Promise<StaffRole> {
+  if (!supabase) return 'user';
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('staff_role')
+    .eq('uid', uid)
+    .maybeSingle();
+  if (error || !data?.staff_role) return 'user';
+  const role = String(data.staff_role);
+  return role === 'moderator' || role === 'admin' ? role : 'user';
+}
+
+export async function checkDuplicateFingerprintsInSupabase(
+  fingerprints: PageFingerprint[],
+  excludeWorkId?: string
+): Promise<string | undefined> {
+  if (!supabase || fingerprints.length === 0) return undefined;
+  const sha256s = fingerprints.map((f) => f.sha256).filter(Boolean);
+  const dhashes = fingerprints.map((f) => f.dhash).filter((v): v is string => Boolean(v));
+  const { data, error } = await supabase.rpc('find_duplicate_fingerprints', {
+    p_sha256s: sha256s,
+    p_dhashes: dhashes,
+    p_exclude_work_id: excludeWorkId ?? null,
+  });
+  if (error || !Array.isArray(data) || data.length === 0) return undefined;
+  const match = data[0] as { matched_title?: string; match_type?: string };
+  return `Possible copyright/duplicate match with "${match.matched_title ?? 'Existing Work'}" (${
+    match.match_type === 'exact_sha256' ? 'exact file match' : 'visual similarity'
+  })`;
+}
+
+async function saveFingerprintsToSupabase(
+  workId: string,
+  chapterId: string | null,
+  fingerprints?: PageFingerprint[]
+): Promise<void> {
+  if (!supabase || !fingerprints || fingerprints.length === 0) return;
+  await supabase.from('page_fingerprints').insert(
+    fingerprints.map((fp) => ({
+      work_id: workId,
+      chapter_id: chapterId,
+      sha256: fp.sha256,
+      dhash: fp.dhash ?? null,
+    }))
+  );
+}
+
 export async function publishWorkToSupabase(work: Work, authorUid: string): Promise<void> {
   if (!supabase) return;
+
+  const allFingerprints = [
+    ...(work.pageFingerprints ?? []),
+    ...(work.chapters[0]?.pageFingerprints ?? []),
+  ];
+  const duplicateWarning =
+    work.duplicateWarning ?? (await checkDuplicateFingerprintsInSupabase(allFingerprints, work.id));
 
   const { error: workErr } = await supabase.from('works').insert({
     id: work.id,
@@ -159,6 +234,9 @@ export async function publishWorkToSupabase(work: Work, authorUid: string): Prom
     synopsis: work.synopsis,
     cover_url: work.coverUrl,
     recommended_view_mode: work.recommendedViewMode ?? 'ttb',
+    moderation_status: 'pending_review',
+    ownership_proof: work.ownershipProof ?? null,
+    duplicate_warning: duplicateWarning ?? null,
     views: work.views,
     downloads: work.downloads,
     rating_sum: work.ratingSum,
@@ -177,6 +255,7 @@ export async function publishWorkToSupabase(work: Work, authorUid: string): Prom
       title: ch.title,
       pages: ch.pages ?? null,
       content: ch.content ?? null,
+      moderation_status: 'pending_review',
       created_at: ch.createdAt,
     });
 
@@ -184,7 +263,10 @@ export async function publishWorkToSupabase(work: Work, authorUid: string): Prom
       user_uid: authorUid,
       work_id: work.id,
       chapter_id: ch.id,
+      terms_version: '2026-12-19',
     });
+
+    await saveFingerprintsToSupabase(work.id, ch.id, allFingerprints);
   }
 }
 
@@ -202,6 +284,7 @@ export async function addChapterToSupabase(
     title: chapter.title,
     pages: chapter.pages ?? null,
     content: chapter.content ?? null,
+    moderation_status: 'pending_review',
     created_at: chapter.createdAt,
   });
 
@@ -209,7 +292,44 @@ export async function addChapterToSupabase(
     user_uid: authorUid,
     work_id: workId,
     chapter_id: chapter.id,
+    terms_version: '2026-12-19',
   });
+
+  await saveFingerprintsToSupabase(workId, chapter.id, chapter.pageFingerprints);
+}
+
+export async function reviewWorkInSupabase(params: {
+  workId: string;
+  action: 'claim' | 'release' | 'approved' | 'rejected' | 'changes_requested';
+  reason?: string;
+  copyrightChecked?: boolean;
+  ownershipChecked?: boolean;
+  nsfwChecked?: boolean;
+}): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.rpc('review_work_submission', {
+    p_work_id: params.workId,
+    p_action: params.action,
+    p_reason: params.reason ?? null,
+    p_copyright_checked: Boolean(params.copyrightChecked),
+    p_ownership_checked: Boolean(params.ownershipChecked),
+    p_nsfw_checked: Boolean(params.nsfwChecked),
+  });
+  if (error) throw error;
+}
+
+export function subscribeToCatalogRealtime(onChange: () => void): () => void {
+  if (!supabase) return () => undefined;
+  const channel = supabase
+    .channel('inkline-catalog-realtime')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'works' }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chapters' }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'comments' }, onChange)
+    .subscribe();
+
+  return () => {
+    supabase?.removeChannel(channel);
+  };
 }
 
 export async function deleteWorkFromSupabase(workId: string): Promise<void> {
